@@ -1,0 +1,25 @@
+:root {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  color: #303133;
+  background: #f5f7fa;
+
+  --color-primary: #409eff;
+  --color-text: #303133;
+  --color-muted: #909399;
+  --page-padding: 24px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --card-radius: 8px;
+  --header-height: 60px;
+  --sidebar-width: 220px;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --page-padding: 12px;
+    --header-height: 54px;
+  }
+}
