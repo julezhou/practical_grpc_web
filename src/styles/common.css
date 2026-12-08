@@ -35,9 +35,15 @@
   border-bottom: 1px solid #ebeef5;
 }
 
-.brand { white-space: nowrap; }
-.header-spacer { flex: 1; }
-.mobile-menu-button { display: none; }
+.brand {
+  white-space: nowrap;
+}
+.header-spacer {
+  flex: 1;
+}
+.mobile-menu-button {
+  display: none;
+}
 
 .page-container {
   width: 100%;
@@ -72,28 +78,73 @@
   margin-bottom: 20px;
 }
 
-.stat-label { color: var(--color-muted); font-size: 14px; }
-.stat-value { margin-top: 8px; font-size: 28px; font-weight: 700; }
-.table-panel { min-width: 0; }
-.mobile-record-list { display: grid; gap: 12px; }
-.mobile-record { min-width: 0; }
-.record-field { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
-.record-label { color: var(--color-muted); flex: 0 0 auto; }
-.record-value { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.stat-label {
+  color: var(--color-muted);
+  font-size: 14px;
+}
+.stat-value {
+  margin-top: 8px;
+  font-size: 28px;
+  font-weight: 700;
+}
+.table-panel {
+  min-width: 0;
+}
+.mobile-record-list {
+  display: grid;
+  gap: 12px;
+}
+.mobile-record {
+  min-width: 0;
+}
+.record-field {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+.record-label {
+  color: var(--color-muted);
+  flex: 0 0 auto;
+}
+.record-value {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 
 @media (max-width: 1023px) {
-  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 767px) {
-  .app-sidebar { display: none; }
-  .mobile-menu-button { display: inline-flex; }
-  .page-heading { align-items: stretch; flex-direction: column; }
-  .page-heading .el-button { width: 100%; min-height: 44px; }
-  .stat-grid { grid-template-columns: 1fr; gap: 12px; }
-  .app-header { gap: 8px; }
+  .app-sidebar {
+    display: none;
+  }
+  .mobile-menu-button {
+    display: inline-flex;
+  }
+  .page-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .page-heading .el-button {
+    width: 100%;
+    min-height: 44px;
+  }
+  .stat-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .app-header {
+    gap: 8px;
+  }
 }
 
 @media (min-width: 768px) {
-  .mobile-record-list { display: none; }
+  .mobile-record-list {
+    display: none;
+  }
 }

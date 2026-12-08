@@ -1,13 +1,3 @@
-<script setup lang="ts">
-import { computed } from 'vue'
-import { useResponsive } from '@/composables/useResponsive'
-
-defineProps<{ modelValue: boolean; title?: string }>()
-defineEmits<{ (event: 'update:modelValue', value: boolean): void }>()
-const { isMobile } = useResponsive()
-const dialogWidth = computed(() => (isMobile.value ? 'calc(100vw - 24px)' : '600px'))
-</script>
-
 <template>
   <el-dialog
     :model-value="modelValue"
@@ -23,3 +13,13 @@ const dialogWidth = computed(() => (isMobile.value ? 'calc(100vw - 24px)' : '600
     </template>
   </el-dialog>
 </template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useResponsive } from '@/composables/useResponsive'
+
+defineProps<{ modelValue: boolean; title?: string }>()
+defineEmits<{ (event: 'update:modelValue', value: boolean): void }>()
+const { isMobile } = useResponsive()
+const dialogWidth = computed(() => (isMobile.value ? 'calc(100vw - 24px)' : '600px'))
+</script>

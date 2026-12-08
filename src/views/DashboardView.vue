@@ -26,9 +26,18 @@ const columns = [
   </section>
 
   <section class="stat-grid">
-    <el-card><div class="stat-label">任务总数</div><div class="stat-value">128</div></el-card>
-    <el-card><div class="stat-label">处理中</div><div class="stat-value">12</div></el-card>
-    <el-card><div class="stat-label">已完成</div><div class="stat-value">108</div></el-card>
+    <el-card>
+      <div class="stat-label">任务总数</div>
+      <div class="stat-value">128</div>
+    </el-card>
+    <el-card>
+      <div class="stat-label">处理中</div>
+      <div class="stat-value">12</div>
+    </el-card>
+    <el-card>
+      <div class="stat-label">已完成</div>
+      <div class="stat-value">108</div>
+    </el-card>
   </section>
 
   <el-card class="table-panel">
