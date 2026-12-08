@@ -10,4 +10,5 @@ auto-*.d.ts
 output/
 .playwright-cli/
 .env.local
+package-lock.json
 
