@@ -1,3 +1,6 @@
+<script setup lang="ts">
+import { House } from '@element-plus/icons-vue'
+</script>
 <template>
   <aside class="app-sidebar">
     <div class="sidebar-brand">工作空间</div>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Menu } from '@element-plus/icons-vue'
+
 defineEmits<{ (event: 'toggle-menu'): void }>()
 </script>
 
