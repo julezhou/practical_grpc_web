@@ -65,7 +65,7 @@
       <div class="quick-actions">
         <el-button @click="router.push('/devices')">扫描设备</el-button>
         <el-button @click="router.push('/communication')">通信控制</el-button>
-        <el-button @click="router.push('/events')">事件日志</el-button>
+        <el-button @click="router.push('/extensions/events')">事件日志</el-button>
       </div>
     </el-card>
 

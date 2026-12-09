@@ -38,9 +38,18 @@ import {
           <el-icon><DataLine /></el-icon>
           <span>功能总览</span>
         </el-menu-item>
-        <el-menu-item index="/extensions/architecture">架构设计</el-menu-item>
-        <el-menu-item index="/extensions/api">接口映射</el-menu-item>
-        <el-menu-item index="/extensions/events">事件日志</el-menu-item>
+        <el-menu-item index="/extensions/architecture">
+          <el-icon><Document /></el-icon>
+          <span>架构设计</span>
+        </el-menu-item>
+        <el-menu-item index="/extensions/api">
+          <el-icon><Connection /></el-icon>
+          <span>接口映射</span>
+        </el-menu-item>
+        <el-menu-item index="/extensions/events">
+          <el-icon><DataLine /></el-icon>
+          <span>事件日志</span>
+        </el-menu-item>
       </el-sub-menu>
     </el-menu>
   </aside>

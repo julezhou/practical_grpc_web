@@ -11,6 +11,8 @@ interface StompFrame {
 }
 
 const RECONNECT_DELAY = 5000
+// 后端长时间不可用时停止自动重连，避免控制台反复报错、页面状态频繁抖动
+const MAX_RECONNECT_ATTEMPTS = 5
 
 function resolveWsUrl(): string {
   if (appConfig.wsUrl) return appConfig.wsUrl
@@ -49,6 +51,7 @@ export function useEventStream(onEvent: (event: AgentEvent) => void) {
   let mockTimer: number | undefined
   let heartbeatTimer: number | undefined
   let disposed = false
+  let reconnectAttempts = 0
 
   function sendFrame(command: string, headers: Record<string, string> = {}, body = '') {
     if (!socket || socket.readyState !== WebSocket.OPEN) return
@@ -95,6 +98,11 @@ export function useEventStream(onEvent: (event: AgentEvent) => void) {
 
   function scheduleReconnect() {
     if (disposed || reconnectTimer !== undefined) return
+    reconnectAttempts += 1
+    if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+      mode.value = 'offline'
+      return
+    }
     reconnectTimer = window.setTimeout(() => {
       reconnectTimer = undefined
       start()
@@ -109,6 +117,7 @@ export function useEventStream(onEvent: (event: AgentEvent) => void) {
 
       if (frame.command === 'CONNECTED') {
         socketConnected.value = true
+        reconnectAttempts = 0
         mode.value = 'live'
         startHeartbeat()
         sendFrame('SUBSCRIBE', {

@@ -1,12 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AdminLayout from '@/layouts/AdminLayout.vue'
-import DashboardView from '@/views/DashboardView.vue'
-import DeviceView from '@/views/DeviceView.vue'
-import CommunicationView from '@/views/CommunicationView.vue'
-import EventLogView from '@/views/EventLogView.vue'
-import ExtensionsView from '@/views/ExtensionsView.vue'
-import ArchitectureView from '@/views/ArchitectureView.vue'
-import ApiReferenceView from '@/views/ApiReferenceView.vue'
+
+// 页面按需加载：首屏只下载当前页面代码，避免一次性解析全部组件造成切换卡顿
+const DashboardView = () => import('@/views/DashboardView.vue')
+const DeviceView = () => import('@/views/DeviceView.vue')
+const CommunicationView = () => import('@/views/CommunicationView.vue')
+const EventLogView = () => import('@/views/extension/EventLogView.vue')
+const ExtensionsView = () => import('@/views/ExtensionsView.vue')
+const ArchitectureView = () => import('@/views/extension/ArchitectureView.vue')
+const ApiReferenceView = () => import('@/views/extension/ApiReferenceView.vue')
 
 const router = createRouter({
   history: createWebHistory(),
