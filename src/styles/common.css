@@ -36,6 +36,9 @@
 }
 
 .brand {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .header-spacer {
@@ -120,8 +123,17 @@
 }
 
 @media (max-width: 767px) {
-  .app-sidebar {
+  /* 只隐藏桌面布局里的侧边栏；抽屉中的同一组件必须保留，否则移动端导航为空 */
+  .app-shell > .app-sidebar {
     display: none;
+  }
+  .mobile-nav-drawer .el-drawer__body {
+    padding: 0;
+  }
+  .mobile-nav-drawer .app-sidebar {
+    width: 100%;
+    min-height: 0;
+    border-right: none;
   }
   .mobile-menu-button {
     display: inline-flex;

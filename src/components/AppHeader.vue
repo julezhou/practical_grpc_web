@@ -38,12 +38,12 @@ const streamLabel = computed(() => {
     <el-tag size="small" :type="state.dataSource === 'live' ? 'success' : 'warning'" effect="plain">
       {{ sourceLabel }}
     </el-tag>
-    <el-tag size="small" type="info" effect="plain">{{ streamLabel }}</el-tag>
+    <el-tag size="small" type="info" effect="plain" class="hide-mobile">{{ streamLabel }}</el-tag>
     <el-tooltip content="刷新健康状态">
       <el-button text circle @click="refreshHealth">
         <el-icon><Refresh /></el-icon>
       </el-button>
     </el-tooltip>
-    <el-avatar :size="32">BA</el-avatar>
+    <el-avatar :size="32" class="hide-mobile">BA</el-avatar>
   </header>
 </template>
