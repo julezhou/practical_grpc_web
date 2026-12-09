@@ -34,7 +34,7 @@ async function handleDisconnect(device: BleDevice) {
 }
 
 function serviceLabel(device: BleDevice): string {
-  return device.serviceUuids.length ? device.serviceUuids.join(' · ') : '未广播服务 UUID'
+  return device.serviceUuids.length ? device.serviceUuids.join(' · ') : '未广播服务标识'
 }
 </script>
 
@@ -42,7 +42,7 @@ function serviceLabel(device: BleDevice): string {
   <section class="page-heading">
     <div>
       <h1>设备中心</h1>
-      <p>扫描结果由 Python Agent 通过 BLE 获取，Java 网关负责转发请求。</p>
+      <p>扫描结果由蓝牙代理获取，网关负责转发请求并统一管理设备连接。</p>
     </div>
     <div class="scan-controls">
       <el-input-number v-model="timeout" :min="1" :max="60" controls-position="right" />
@@ -85,7 +85,7 @@ function serviceLabel(device: BleDevice): string {
       </div>
 
       <div class="device-meta">
-        <span>RSSI：{{ device.rssi }} dBm</span>
+        <span>信号强度：{{ device.rssi }}</span>
         <span>可连接：{{ device.connectable ? '是' : '否' }}</span>
       </div>
 

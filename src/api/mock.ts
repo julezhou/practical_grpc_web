@@ -1,3 +1,4 @@
+import { eventTypeLabel } from '@/utils/labels'
 import type {
   AgentEvent,
   BleDevice,
@@ -13,14 +14,14 @@ const delay = (ms = 320) => new Promise<void>((resolve) => setTimeout(resolve, m
 const mockDevices: BleDevice[] = [
   {
     address: 'AA:BB:CC:DD:EE:01',
-    name: 'Sensor Tag 01',
+    name: '传感器标签 01',
     rssi: -52,
     serviceUuids: ['0000180f-0000-1000-8000-00805f9b34fb'],
     connectable: true,
   },
   {
     address: 'AA:BB:CC:DD:EE:02',
-    name: 'Beacon Demo',
+    name: '信标演示设备',
     rssi: -71,
     serviceUuids: ['0000180a-0000-1000-8000-00805f9b34fb'],
     connectable: true,
@@ -53,10 +54,10 @@ export const mockApi = {
     await delay(120)
     return {
       success: true,
-      message: 'success',
-      status: 'Health',
-      name: 'Bluetooth Agent (Mock)',
-      version: '1.0.0-demo',
+      message: '正常',
+      status: '正常',
+      name: '蓝牙代理（演示）',
+      version: '1.0.0-演示',
       ble: status(),
     }
   },
@@ -65,7 +66,7 @@ export const mockApi = {
     await delay(Math.min(timeout, 3) * 300)
     return {
       success: true,
-      message: `演示扫描完成（${timeout}s）`,
+      message: `演示扫描完成（${timeout} 秒）`,
       count: mockDevices.length,
       devices: mockDevices.map((device) => ({ ...device, serviceUuids: [...device.serviceUuids] })),
     }
@@ -171,7 +172,7 @@ export function createMockEvent(): AgentEvent {
     eventType,
     address: device.address,
     name: device.name,
-    message: `${eventType} · ${device.name}`,
+    message: `${eventTypeLabel(eventType)} · ${device.name}`,
     timestamp,
     dataHex: eventType === 'NOTIFICATION' ? 'AA 01 2F 10' : '',
     characteristicUuid: eventType === 'NOTIFICATION' ? '00002a19-0000-1000-8000-00805f9b34fb' : '',

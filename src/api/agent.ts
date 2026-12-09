@@ -1,4 +1,5 @@
 import appConfig from '@/config'
+import { eventTypeLabel } from '@/utils/labels'
 import type {
   AgentEvent,
   AgentStatus,
@@ -86,7 +87,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       },
     })
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status} ${response.statusText}`)
+      throw new Error(`请求失败（状态码 ${response.status}）`)
     }
     return (await response.json()) as T
   } finally {
@@ -111,9 +112,9 @@ export function normalizeHealth(raw: unknown): HealthVo {
   return {
     success: asBoolean(pick(source, 'success'), true),
     message: asString(pick(source, 'message')),
-    status: asString(pick(source, 'status'), 'UNKNOWN'),
-    name: asString(pick(source, 'name'), 'Bluetooth Agent'),
-    version: asString(pick(source, 'version'), 'unknown'),
+    status: asString(pick(source, 'status'), '未知'),
+    name: asString(pick(source, 'name'), '蓝牙代理服务'),
+    version: asString(pick(source, 'version'), '未知'),
     ble: normalizeStatus(status ?? source),
   }
 }
@@ -207,7 +208,10 @@ export function normalizeEvent(
     eventType,
     address,
     name: asString(pick(data, 'name')),
-    message: asString(pick(data, 'eventMessage', 'event_message', 'message'), eventType),
+    message: asString(
+      pick(data, 'eventMessage', 'event_message', 'message'),
+      eventTypeLabel(eventType),
+    ),
     timestamp,
     dataHex: asString(pick(data, 'dataHex', 'data_hex')),
     characteristicUuid: asString(pick(data, 'characteristicUuid', 'characteristic_uuid')),

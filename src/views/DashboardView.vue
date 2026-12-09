@@ -2,29 +2,24 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAgentStore } from '@/composables/useAgentStore'
+import {
+  agentNameLabel,
+  dataSourceLabel,
+  eventTypeLabel,
+  healthStatusLabel,
+  streamModeLabel,
+} from '@/utils/labels'
 
 const router = useRouter()
 const { state, status } = useAgentStore()
 
-const gatewayLabel = computed(() => {
-  if (state.dataSource === 'mock') return '演示数据'
-  if (state.dataSource === 'live') return '实时网关'
-  return '连接中'
-})
+const gatewayLabel = computed(() => dataSourceLabel(state.dataSource))
 
 const gatewayType = computed(() =>
   state.dataSource === 'live' ? 'success' : state.dataSource === 'mock' ? 'warning' : 'info',
 )
 
-const streamLabel = computed(() => {
-  const labels: Record<string, string> = {
-    connecting: '连接中',
-    live: '实时事件',
-    mock: '模拟事件',
-    offline: '未连接',
-  }
-  return labels[state.streamMode] ?? state.streamMode
-})
+const streamLabel = computed(() => streamModeLabel(state.streamMode))
 
 function formatTime(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
@@ -35,7 +30,7 @@ function formatTime(timestamp: number): string {
   <section class="page-heading">
     <div>
       <h1>蓝牙代理控制台</h1>
-      <p>Web 通过 Java 网关调用 Python gRPC Agent，统一管理 BLE 扫描、连接与通信。</p>
+      <p>通过网关统一管理蓝牙扫描、连接与通信，所有状态与事件均以中文展示。</p>
     </div>
     <div class="heading-actions">
       <el-tag :type="gatewayType" effect="dark">{{ gatewayLabel }}</el-tag>
@@ -50,9 +45,11 @@ function formatTime(timestamp: number): string {
       <div class="stat-foot">事件通道：{{ streamLabel }}</div>
     </el-card>
     <el-card>
-      <div class="stat-label">Agent 版本</div>
+      <div class="stat-label">代理版本</div>
       <div class="stat-value version">{{ state.health?.version ?? '--' }}</div>
-      <div class="stat-foot">{{ state.health?.name ?? '等待健康检查' }}</div>
+      <div class="stat-foot">
+        {{ state.health ? agentNameLabel(state.health.name) : '等待健康检查' }}
+      </div>
     </el-card>
     <el-card>
       <div class="stat-label">已发现设备</div>
@@ -80,7 +77,7 @@ function formatTime(timestamp: number): string {
       </template>
       <el-descriptions :column="1" border size="small">
         <el-descriptions-item label="服务状态">
-          {{ state.health?.status ?? '--' }}
+          {{ state.health ? healthStatusLabel(state.health.status) : '--' }}
         </el-descriptions-item>
         <el-descriptions-item label="健康检查">
           {{ state.health?.success ? '通过' : '未通过' }}
@@ -111,7 +108,7 @@ function formatTime(timestamp: number): string {
       </div>
       <div v-else class="event-list">
         <div v-for="event in state.events.slice(0, 8)" :key="event.id" class="event-row">
-          <el-tag size="small" effect="plain">{{ event.eventType }}</el-tag>
+          <el-tag size="small" effect="plain">{{ eventTypeLabel(event.eventType) }}</el-tag>
           <span class="event-message">{{ event.message }}</span>
           <time>{{ formatTime(event.timestamp) }}</time>
         </div>

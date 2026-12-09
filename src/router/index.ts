@@ -4,7 +4,9 @@ import DashboardView from '@/views/DashboardView.vue'
 import DeviceView from '@/views/DeviceView.vue'
 import CommunicationView from '@/views/CommunicationView.vue'
 import EventLogView from '@/views/EventLogView.vue'
+import ExtensionsView from '@/views/ExtensionsView.vue'
 import ArchitectureView from '@/views/ArchitectureView.vue'
+import ApiReferenceView from '@/views/ApiReferenceView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -23,11 +25,24 @@ const router = createRouter({
         },
         { path: 'events', name: 'events', component: EventLogView, meta: { title: '事件日志' } },
         {
-          path: 'architecture',
+          path: 'extensions',
+          name: 'extensions',
+          component: ExtensionsView,
+          meta: { title: '拓展功能', group: 'extensions' },
+        },
+        {
+          path: 'extensions/architecture',
           name: 'architecture',
           component: ArchitectureView,
-          meta: { title: '架构设计' },
+          meta: { title: '架构设计', group: 'extensions' },
         },
+        {
+          path: 'extensions/api',
+          name: 'api-reference',
+          component: ApiReferenceView,
+          meta: { title: '接口映射', group: 'extensions' },
+        },
+        { path: 'architecture', redirect: '/extensions/architecture' },
       ],
     },
   ],

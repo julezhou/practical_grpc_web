@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { Connection, Cpu, Document, House, Operation, Setting } from '@element-plus/icons-vue'
+import {
+  Connection,
+  Cpu,
+  DataLine,
+  Document,
+  House,
+  Operation,
+  Setting,
+} from '@element-plus/icons-vue'
 </script>
 
 <template>
@@ -8,7 +16,7 @@ import { Connection, Cpu, Document, House, Operation, Setting } from '@element-p
       <el-icon><Cpu /></el-icon>
       <span>蓝牙代理控制台</span>
     </div>
-    <el-menu :default-active="$route.path" router>
+    <el-menu :default-active="$route.path" :default-openeds="['extensions']" router>
       <el-menu-item index="/">
         <el-icon><House /></el-icon>
         <span>工作台</span>
@@ -25,10 +33,18 @@ import { Connection, Cpu, Document, House, Operation, Setting } from '@element-p
         <el-icon><Document /></el-icon>
         <span>事件日志</span>
       </el-menu-item>
-      <el-menu-item index="/architecture">
-        <el-icon><Setting /></el-icon>
-        <span>架构设计</span>
-      </el-menu-item>
+      <el-sub-menu index="extensions">
+        <template #title>
+          <el-icon><Setting /></el-icon>
+          <span>拓展功能</span>
+        </template>
+        <el-menu-item index="/extensions">
+          <el-icon><DataLine /></el-icon>
+          <span>功能总览</span>
+        </el-menu-item>
+        <el-menu-item index="/extensions/architecture">架构设计</el-menu-item>
+        <el-menu-item index="/extensions/api">接口映射</el-menu-item>
+      </el-sub-menu>
     </el-menu>
   </aside>
 </template>

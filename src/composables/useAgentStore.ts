@@ -3,6 +3,7 @@ import appConfig from '@/config'
 import { agentApi } from '@/api/agent'
 import { mockApi } from '@/api/mock'
 import { normalizeHex } from '@/utils/hex'
+import { eventTypeLabel } from '@/utils/labels'
 import { useEventStream } from './useEventStream'
 import type {
   AgentEvent,
@@ -49,7 +50,11 @@ function currentApi() {
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  const text = error instanceof Error ? error.message : String(error)
+  if (/failed to fetch|networkerror|load failed|timeout|abort/i.test(text)) {
+    return '网络连接失败或请求超时'
+  }
+  return text
 }
 
 function addLog(level: LogLevel, scope: string, message: string) {
@@ -72,7 +77,8 @@ function pushEvent(event: AgentEvent) {
     event.eventType.includes('EXHAUSTED') || event.eventType === 'DEVICE_DISCONNECTED'
       ? 'WARN'
       : 'INFO'
-  addLog(level, event.eventType, event.message || event.eventType)
+  const label = eventTypeLabel(event.eventType)
+  addLog(level, label, event.message || label)
 }
 
 async function refreshHealth(): Promise<boolean> {
@@ -80,7 +86,7 @@ async function refreshHealth(): Promise<boolean> {
     state.health = await currentApi().health()
     return true
   } catch (error) {
-    addLog('ERROR', 'Agent', `健康状态获取失败：${messageOf(error)}`)
+    addLog('ERROR', '代理服务', `健康状态获取失败：${messageOf(error)}`)
     return false
   }
 }

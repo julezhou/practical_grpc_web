@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useAgentStore } from '@/composables/useAgentStore'
+import {
+  eventSourceLabel,
+  eventSourceOptions,
+  eventTypeLabel,
+  eventTypeOptions,
+  logLevelLabel,
+} from '@/utils/labels'
 
 const { state, clearEvents, clearLogs } = useAgentStore()
 
 const eventTypeFilter = ref('')
 const sourceFilter = ref('')
-
-const eventTypes = computed(() =>
-  Array.from(new Set(state.events.map((event) => event.eventType))).sort(),
-)
 
 const filteredEvents = computed(() =>
   state.events.filter(
@@ -51,12 +54,20 @@ function tagType(level: string): 'success' | 'warning' | 'danger' | 'info' {
         <strong>蓝牙事件流</strong>
         <div class="filters">
           <el-select v-model="eventTypeFilter" placeholder="事件类型" clearable size="small">
-            <el-option v-for="type in eventTypes" :key="type" :label="type" :value="type" />
+            <el-option
+              v-for="item in eventTypeOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
           </el-select>
           <el-select v-model="sourceFilter" placeholder="来源" clearable size="small">
-            <el-option label="websocket" value="websocket" />
-            <el-option label="mock" value="mock" />
-            <el-option label="local" value="local" />
+            <el-option
+              v-for="item in eventSourceOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
           </el-select>
           <el-button size="small" @click="clearEvents">清空事件</el-button>
         </div>
@@ -67,11 +78,15 @@ function tagType(level: string): 'success' | 'warning' | 'danger' | 'info' {
       <el-table-column label="时间" width="170">
         <template #default="{ row }">{{ formatTime(row.timestamp) }}</template>
       </el-table-column>
-      <el-table-column prop="eventType" label="事件类型" width="190" show-overflow-tooltip />
+      <el-table-column label="事件类型" width="190" show-overflow-tooltip>
+        <template #default="{ row }">{{ eventTypeLabel(row.eventType) }}</template>
+      </el-table-column>
       <el-table-column prop="address" label="设备地址" width="170" show-overflow-tooltip />
       <el-table-column prop="message" label="说明" min-width="200" show-overflow-tooltip />
       <el-table-column prop="dataHex" label="数据" min-width="180" show-overflow-tooltip />
-      <el-table-column prop="source" label="来源" width="110" />
+      <el-table-column label="来源" width="110">
+        <template #default="{ row }">{{ eventSourceLabel(row.source) }}</template>
+      </el-table-column>
       <template #empty>
         <el-empty description="暂无事件" />
       </template>
@@ -89,7 +104,9 @@ function tagType(level: string): 'success' | 'warning' | 'danger' | 'info' {
     <div v-else class="log-list">
       <div v-for="log in state.logs.slice(0, 80)" :key="log.id" class="log-row">
         <time>{{ log.time }}</time>
-        <el-tag size="small" :type="tagType(log.level)" effect="plain">{{ log.level }}</el-tag>
+        <el-tag size="small" :type="tagType(log.level)" effect="plain">
+          {{ logLevelLabel(log.level) }}
+        </el-tag>
         <span class="log-scope">{{ log.scope }}</span>
         <span class="log-message">{{ log.message }}</span>
       </div>

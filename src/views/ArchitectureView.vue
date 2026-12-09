@@ -1,38 +1,32 @@
 <script setup lang="ts">
-const endpoints = [
-  { method: 'GET', path: '/agent/info/health', usage: '健康检查与蓝牙状态' },
-  { method: 'GET', path: '/agent/device/startScan?timeout=10', usage: '扫描设备' },
-  { method: 'POST', path: '/agent/device/connectDevice', usage: '连接设备' },
-  { method: 'POST', path: '/agent/device/disconnectDevice', usage: '断开设备' },
-  { method: 'POST', path: '/agent/device/writeCharacteristic', usage: '写入特征值' },
-  { method: 'POST', path: '/agent/device/subscribeCharacteristic', usage: '订阅通知' },
-  { method: 'POST', path: '/agent/device/unsubscribeCharacteristic', usage: '取消订阅' },
-]
+import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
 </script>
 
 <template>
   <section class="page-heading">
     <div>
       <h1>架构设计</h1>
-      <p>Web 不直接连接 Python gRPC，而是通过 Java Spring Boot 网关访问后端能力。</p>
+      <p>网页不直接连接后端服务，而是通过网关统一访问蓝牙代理能力。</p>
     </div>
   </section>
+
+  <ExtensionSwitcher />
 
   <section class="arch-grid">
     <el-card>
       <template #header><strong>调用链</strong></template>
       <el-timeline>
         <el-timeline-item type="primary" timestamp="浏览器">
-          Vue 3 页面发起 REST 请求并建立 WebSocket 连接。
+          页面发起数据请求，并建立实时通道连接。
         </el-timeline-item>
-        <el-timeline-item type="success" timestamp="Java 网关">
-          Spring Controller 调用 gRPC Stub，把 Protobuf 消息序列化为 JSON。
+        <el-timeline-item type="success" timestamp="业务网关">
+          网关接收请求并转发给后端服务，把数据转换为页面可识别的格式。
         </el-timeline-item>
-        <el-timeline-item type="warning" timestamp="Python Agent">
-          gRPC Server 接收请求，通过 BluetoothRuntime 在独立事件循环中操作 BLE。
+        <el-timeline-item type="warning" timestamp="蓝牙代理服务">
+          代理服务接收请求，通过蓝牙运行时在独立线程中操作蓝牙设备。
         </el-timeline-item>
-        <el-timeline-item type="danger" timestamp="BLE 设备">
-          bleak 完成扫描、连接、读写与通知订阅，并发布蓝牙事件。
+        <el-timeline-item type="danger" timestamp="蓝牙设备">
+          设备完成扫描、连接、读写与通知订阅，并上报蓝牙事件。
         </el-timeline-item>
       </el-timeline>
     </el-card>
@@ -40,14 +34,12 @@ const endpoints = [
     <el-card>
       <template #header><strong>前端模块</strong></template>
       <el-descriptions :column="1" border size="small">
-        <el-descriptions-item label="api/agent.ts">
-          封装 REST 调用与 Protobuf JSON 归一化
+        <el-descriptions-item label="接口封装层">
+          统一封装网关请求与数据格式归一化
         </el-descriptions-item>
-        <el-descriptions-item label="api/mock.ts">后端不可用时提供演示数据</el-descriptions-item>
-        <el-descriptions-item label="useEventStream.ts">
-          原生 WebSocket + 轻量 STOMP 客户端
-        </el-descriptions-item>
-        <el-descriptions-item label="useAgentStore.ts">
+        <el-descriptions-item label="演示数据层">后端不可用时提供演示数据</el-descriptions-item>
+        <el-descriptions-item label="事件通道层">负责实时连接、订阅与断线重连</el-descriptions-item>
+        <el-descriptions-item label="状态共享层">
           跨页面共享设备、健康状态、事件与日志
         </el-descriptions-item>
       </el-descriptions>
@@ -55,22 +47,11 @@ const endpoints = [
   </section>
 
   <el-card class="panel">
-    <template #header><strong>Java 网关 REST 映射</strong></template>
-    <el-table :data="endpoints" border style="width: 100%">
-      <el-table-column prop="method" label="方法" width="100" />
-      <el-table-column prop="path" label="路径" min-width="280" show-overflow-tooltip />
-      <el-table-column prop="usage" label="用途" min-width="200" />
-    </el-table>
-  </el-card>
-
-  <el-card class="panel">
-    <template #header><strong>事件通道约定</strong></template>
-    <el-alert
-      title="WebSocket 端点：/ws（STOMP over WebSocket）"
-      description="客户端订阅 /receive/events；Java 网关可把 Python EventService 的事件流转发到该主题。未配置时前端会回退到演示事件。"
-      type="info"
-      :closable="false"
-    />
+    <template #header><strong>数据流向</strong></template>
+    <p class="flow-text">
+      页面发起操作后，请求经由网关转发至代理服务；代理服务通过蓝牙适配器与设备交互，
+      再把结果与事件沿原路返回，最终在页面统一展示为中文状态与日志。
+    </p>
   </el-card>
 </template>
 
@@ -83,6 +64,12 @@ const endpoints = [
 }
 .panel {
   margin-bottom: 16px;
+}
+.flow-text {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.8;
 }
 @media (max-width: 1023px) {
   .arch-grid {

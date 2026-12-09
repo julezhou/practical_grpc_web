@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAgentStore } from '@/composables/useAgentStore'
 import { hexByteLength, hexToAscii, normalizeHex } from '@/utils/hex'
+import { eventTypeLabel, streamModeLabel } from '@/utils/labels'
 
 const { state, selectedDevice, write, subscribe, unsubscribe } = useAgentStore()
 
@@ -42,7 +43,7 @@ async function handleWrite() {
     response: response.value,
   }
   if (!payload.dataHex) {
-    ElMessage.warning('请输入有效的 HEX 数据')
+    ElMessage.warning('请输入有效的十六进制数据')
     return
   }
   const ok = await write(payload)
@@ -102,13 +103,13 @@ function applyQuickCommand(value: string) {
         <el-form-item label="目标设备">
           <el-input :model-value="selectedDevice?.address ?? ''" readonly />
         </el-form-item>
-        <el-form-item label="Characteristic UUID">
+        <el-form-item label="特征值标识">
           <el-input
             v-model="characteristicUuid"
             placeholder="例如 00002a19-0000-1000-8000-00805f9b34fb"
           />
         </el-form-item>
-        <el-form-item label="数据（HEX）">
+        <el-form-item label="数据（十六进制）">
           <el-input
             v-model="dataHex"
             type="textarea"
@@ -142,13 +143,13 @@ function applyQuickCommand(value: string) {
         <div class="card-header">
           <strong>通知订阅</strong>
           <el-tag size="small" :type="state.streamMode === 'live' ? 'success' : 'warning'">
-            {{ state.streamMode === 'live' ? '实时事件' : '事件通道：' + state.streamMode }}
+            事件通道：{{ streamModeLabel(state.streamMode) }}
           </el-tag>
         </div>
       </template>
       <el-alert
         title="通知通过事件通道上报"
-        description="订阅后，设备 notify 会转换为 NOTIFICATION 事件推送到 Web。"
+        description="订阅后，设备通知会转换为通知事件推送到网页。"
         type="info"
         :closable="false"
       />
@@ -161,8 +162,8 @@ function applyQuickCommand(value: string) {
       <div class="monitor-head">
         <strong>数据监听</strong>
         <el-radio-group v-model="monitorMode" size="small">
-          <el-radio-button value="HEX">HEX</el-radio-button>
-          <el-radio-button value="ASCII">ASCII</el-radio-button>
+          <el-radio-button value="HEX">十六进制</el-radio-button>
+          <el-radio-button value="ASCII">文本字符</el-radio-button>
         </el-radio-group>
       </div>
       <div v-if="monitorRows.length === 0" class="empty-hint">
@@ -170,7 +171,7 @@ function applyQuickCommand(value: string) {
       </div>
       <div v-else class="monitor-list">
         <div v-for="event in monitorRows.slice(0, 20)" :key="event.id" class="monitor-row">
-          <el-tag size="small" effect="plain">{{ event.eventType }}</el-tag>
+          <el-tag size="small" effect="plain">{{ eventTypeLabel(event.eventType) }}</el-tag>
           <code>{{ displayData(event.dataHex) }}</code>
           <time>{{ formatTime(event.timestamp) }}</time>
         </div>
