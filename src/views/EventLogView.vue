@@ -1,44 +1,4 @@
-<script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useAgentStore } from '@/composables/useAgentStore'
-import {
-  eventSourceLabel,
-  eventSourceOptions,
-  eventTypeLabel,
-  eventTypeOptions,
-  logLevelLabel,
-} from '@/utils/labels'
-
-const { state, clearEvents, clearLogs } = useAgentStore()
-
-const eventTypeFilter = ref('')
-const sourceFilter = ref('')
-
-const filteredEvents = computed(() =>
-  state.events.filter(
-    (event) =>
-      (!eventTypeFilter.value || event.eventType === eventTypeFilter.value) &&
-      (!sourceFilter.value || event.source === sourceFilter.value),
-  ),
-)
-
-function clearAll() {
-  clearEvents()
-  clearLogs()
-}
-
-function formatTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
-}
-
-function tagType(level: string): 'success' | 'warning' | 'danger' | 'info' {
-  if (level === 'SUCCESS') return 'success'
-  if (level === 'WARN') return 'warning'
-  if (level === 'ERROR') return 'danger'
-  return 'info'
-}
-</script>
-
+<!-- 事件日志 -->
 <template>
   <section class="page-heading">
     <div>
@@ -113,7 +73,46 @@ function tagType(level: string): 'success' | 'warning' | 'danger' | 'info' {
     </div>
   </el-card>
 </template>
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useAgentStore } from '@/composables/useAgentStore'
+import {
+  eventSourceLabel,
+  eventSourceOptions,
+  eventTypeLabel,
+  eventTypeOptions,
+  logLevelLabel,
+} from '@/utils/labels'
 
+const { state, clearEvents, clearLogs } = useAgentStore()
+
+const eventTypeFilter = ref('')
+const sourceFilter = ref('')
+
+const filteredEvents = computed(() =>
+  state.events.filter(
+    (event) =>
+      (!eventTypeFilter.value || event.eventType === eventTypeFilter.value) &&
+      (!sourceFilter.value || event.source === sourceFilter.value),
+  ),
+)
+
+function clearAll() {
+  clearEvents()
+  clearLogs()
+}
+
+function formatTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
+}
+
+function tagType(level: string): 'success' | 'warning' | 'danger' | 'info' {
+  if (level === 'SUCCESS') return 'success'
+  if (level === 'WARN') return 'warning'
+  if (level === 'ERROR') return 'danger'
+  return 'info'
+}
+</script>
 <style scoped>
 .panel {
   margin-bottom: 16px;

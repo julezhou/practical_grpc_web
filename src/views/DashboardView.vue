@@ -1,31 +1,4 @@
-<script setup lang="ts">
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { useAgentStore } from '@/composables/useAgentStore'
-import {
-  agentNameLabel,
-  dataSourceLabel,
-  eventTypeLabel,
-  healthStatusLabel,
-  streamModeLabel,
-} from '@/utils/labels'
-
-const router = useRouter()
-const { state, status } = useAgentStore()
-
-const gatewayLabel = computed(() => dataSourceLabel(state.dataSource))
-
-const gatewayType = computed(() =>
-  state.dataSource === 'live' ? 'success' : state.dataSource === 'mock' ? 'warning' : 'info',
-)
-
-const streamLabel = computed(() => streamModeLabel(state.streamMode))
-
-function formatTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
-}
-</script>
-
+<!-- 仪表盘视图 -->
 <template>
   <section class="page-heading">
     <div>
@@ -116,7 +89,33 @@ function formatTime(timestamp: number): string {
     </el-card>
   </section>
 </template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAgentStore } from '@/composables/useAgentStore'
+import {
+  agentNameLabel,
+  dataSourceLabel,
+  eventTypeLabel,
+  healthStatusLabel,
+  streamModeLabel,
+} from '@/utils/labels'
 
+const router = useRouter()
+const { state, status } = useAgentStore()
+
+const gatewayLabel = computed(() => dataSourceLabel(state.dataSource))
+
+const gatewayType = computed(() =>
+  state.dataSource === 'live' ? 'success' : state.dataSource === 'mock' ? 'warning' : 'info',
+)
+
+const streamLabel = computed(() => streamModeLabel(state.streamMode))
+
+function formatTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
+}
+</script>
 <style scoped>
 .heading-actions,
 .card-header {

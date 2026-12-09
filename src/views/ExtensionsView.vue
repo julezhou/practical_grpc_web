@@ -1,32 +1,4 @@
-<script setup lang="ts">
-import { useRouter } from 'vue-router'
-import { Document, Setting } from '@element-plus/icons-vue'
-import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
-
-const router = useRouter()
-
-const items = [
-  {
-    path: '/extensions/architecture',
-    title: '架构设计',
-    icon: Setting,
-    description: '查看网页、网关、代理服务与蓝牙设备之间的调用关系。',
-  },
-  {
-    path: '/extensions/api',
-    title: '接口映射',
-    icon: Document,
-    description: '查看网关接口路径、请求方式与实时事件主题约定。',
-  },
-  {
-    path: '/extensions/events',
-    title: '事件日志',
-    icon: Document,
-    description: '查看系统生成的实时事件日志。',
-  },
-]
-</script>
-
+<!-- 拓展功能 -->
 <template>
   <section class="page-heading">
     <div>
@@ -61,7 +33,34 @@ const items = [
     <p>手机端底部导航只展示一级菜单，进入“拓展功能”后可直接切换各个子功能。</p>
   </el-card>
 </template>
+<script setup lang="ts">
+import { useRouter } from 'vue-router'
+import { Document, Setting } from '@element-plus/icons-vue'
+import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
 
+const router = useRouter()
+
+const items = [
+  {
+    path: '/extensions/architecture',
+    title: '架构设计',
+    icon: Setting,
+    description: '查看网页、网关、代理服务与蓝牙设备之间的调用关系。',
+  },
+  {
+    path: '/extensions/api',
+    title: '接口映射',
+    icon: Document,
+    description: '查看网关接口路径、请求方式与实时事件主题约定。',
+  },
+  {
+    path: '/extensions/events',
+    title: '事件日志',
+    icon: Document,
+    description: '查看系统生成的实时事件日志。',
+  },
+]
+</script>
 <style scoped>
 .extension-grid {
   display: grid;

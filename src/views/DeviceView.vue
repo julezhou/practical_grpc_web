@@ -1,69 +1,4 @@
-<script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { Search } from '@element-plus/icons-vue'
-import { useAgentStore } from '@/composables/useAgentStore'
-import type { BleDevice } from '@/types'
-
-const { state, connectedAddresses, scan, connect, disconnect, selectDevice } = useAgentStore()
-const timeout = ref(10)
-const keyword = ref('')
-const hideUnnamed = ref(false)
-
-function isConnected(address: string): boolean {
-  return connectedAddresses.value.has(address)
-}
-
-function isUnnamed(device: BleDevice): boolean {
-  return !device.name?.trim() || device.name.trim() === '未命名设备'
-}
-
-// 扫描结果在 store 中已按信号强度排序，这里只做搜索与隐藏过滤，保持原有顺序
-const visibleDevices = computed(() => {
-  const text = keyword.value.trim().toLowerCase()
-  return state.devices.filter((device) => {
-    if (hideUnnamed.value && isUnnamed(device)) return false
-    if (!text) return true
-    if (device.name.toLowerCase().includes(text)) return true
-    if (device.address.toLowerCase().includes(text)) return true
-    return device.serviceUuids.some((uuid) => uuid.toLowerCase().includes(text))
-  })
-})
-
-function signalLabel(rssi: number): string {
-  if (rssi >= -60) return '强'
-  if (rssi >= -75) return '良好'
-  if (rssi >= -90) return '一般'
-  return '弱'
-}
-
-async function handleScan() {
-  const ok = await scan(timeout.value)
-  if (ok) ElMessage.success('扫描完成')
-  else ElMessage.error('扫描失败，请检查网关与蓝牙适配器')
-}
-
-async function handleConnect(device: BleDevice) {
-  const ok = await connect(device.address)
-  if (ok) {
-    ElMessage.success(`已连接 ${device.name || device.address}`)
-    selectDevice(device.address)
-  } else {
-    ElMessage.error(`连接 ${device.address} 失败`)
-  }
-}
-
-async function handleDisconnect(device: BleDevice) {
-  const ok = await disconnect(device.address)
-  if (ok) ElMessage.success(`已断开 ${device.name || device.address}`)
-  else ElMessage.error(`断开 ${device.address} 失败`)
-}
-
-function serviceLabel(device: BleDevice): string {
-  return device.serviceUuids.length ? device.serviceUuids.join(' · ') : '未广播服务标识'
-}
-</script>
-
+<!-- 设备视图 -->
 <template>
   <section class="page-heading">
     <div>
@@ -158,7 +93,71 @@ function serviceLabel(device: BleDevice): string {
     </el-card>
   </section>
 </template>
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
+import { useAgentStore } from '@/composables/useAgentStore'
+import type { BleDevice } from '@/types'
 
+const { state, connectedAddresses, scan, connect, disconnect, selectDevice } = useAgentStore()
+const timeout = ref(10)
+const keyword = ref('')
+const hideUnnamed = ref(false)
+
+function isConnected(address: string): boolean {
+  return connectedAddresses.value.has(address)
+}
+
+function isUnnamed(device: BleDevice): boolean {
+  return !device.name?.trim() || device.name.trim() === '未命名设备'
+}
+
+// 扫描结果在 store 中已按信号强度排序，这里只做搜索与隐藏过滤，保持原有顺序
+const visibleDevices = computed(() => {
+  const text = keyword.value.trim().toLowerCase()
+  return state.devices.filter((device) => {
+    if (hideUnnamed.value && isUnnamed(device)) return false
+    if (!text) return true
+    if (device.name.toLowerCase().includes(text)) return true
+    if (device.address.toLowerCase().includes(text)) return true
+    return device.serviceUuids.some((uuid) => uuid.toLowerCase().includes(text))
+  })
+})
+
+function signalLabel(rssi: number): string {
+  if (rssi >= -60) return '强'
+  if (rssi >= -75) return '良好'
+  if (rssi >= -90) return '一般'
+  return '弱'
+}
+
+async function handleScan() {
+  const ok = await scan(timeout.value)
+  if (ok) ElMessage.success('扫描完成')
+  else ElMessage.error('扫描失败，请检查网关与蓝牙适配器')
+}
+
+async function handleConnect(device: BleDevice) {
+  const ok = await connect(device.address)
+  if (ok) {
+    ElMessage.success(`已连接 ${device.name || device.address}`)
+    selectDevice(device.address)
+  } else {
+    ElMessage.error(`连接 ${device.address} 失败`)
+  }
+}
+
+async function handleDisconnect(device: BleDevice) {
+  const ok = await disconnect(device.address)
+  if (ok) ElMessage.success(`已断开 ${device.name || device.address}`)
+  else ElMessage.error(`断开 ${device.address} 失败`)
+}
+
+function serviceLabel(device: BleDevice): string {
+  return device.serviceUuids.length ? device.serviceUuids.join(' · ') : '未广播服务标识'
+}
+</script>
 <style scoped>
 .scan-controls {
   display: flex;

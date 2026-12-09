@@ -1,7 +1,4 @@
-<script setup lang="ts">
-import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
-</script>
-
+<!-- 架构设计 -->
 <template>
   <section class="page-heading">
     <div>
@@ -54,7 +51,9 @@ import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
     </p>
   </el-card>
 </template>
-
+<script setup lang="ts">
+import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
+</script>
 <style scoped>
 .arch-grid {
   display: grid;

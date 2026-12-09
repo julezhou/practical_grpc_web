@@ -1,81 +1,4 @@
-<script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { useAgentStore } from '@/composables/useAgentStore'
-import { hexByteLength, hexToAscii, normalizeHex } from '@/utils/hex'
-import { eventTypeLabel, streamModeLabel } from '@/utils/labels'
-
-const { state, selectedDevice, write, subscribe, unsubscribe } = useAgentStore()
-
-const characteristicUuid = ref('00002a19-0000-1000-8000-00805f9b34fb')
-const dataHex = ref('AA 01 00 00')
-const response = ref(true)
-const monitorMode = ref<'HEX' | 'ASCII'>('HEX')
-
-const byteLength = computed(() => hexByteLength(dataHex.value))
-
-const monitorRows = computed(() =>
-  state.events.filter(
-    (event) =>
-      event.eventType === 'NOTIFICATION' ||
-      event.eventType === 'DATA_WRITTEN' ||
-      event.source === 'local',
-  ),
-)
-
-function displayData(value: string): string {
-  return monitorMode.value === 'ASCII' ? hexToAscii(value) : normalizeHex(value)
-}
-
-function formatTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
-}
-
-async function handleWrite() {
-  if (!selectedDevice.value) {
-    ElMessage.warning('请先在设备中心选择一个设备')
-    return
-  }
-  const payload = {
-    address: selectedDevice.value.address,
-    characteristicUuid: characteristicUuid.value,
-    dataHex: normalizeHex(dataHex.value),
-    response: response.value,
-  }
-  if (!payload.dataHex) {
-    ElMessage.warning('请输入有效的十六进制数据')
-    return
-  }
-  const ok = await write(payload)
-  if (ok) ElMessage.success('写入请求已发送')
-  else ElMessage.error('写入失败，请查看事件日志')
-}
-
-async function handleSubscribe() {
-  if (!selectedDevice.value) {
-    ElMessage.warning('请先在设备中心选择一个设备')
-    return
-  }
-  const ok = await subscribe(selectedDevice.value.address, characteristicUuid.value)
-  if (ok) ElMessage.success('订阅成功，通知将出现在下方监听区')
-  else ElMessage.error('订阅失败')
-}
-
-async function handleUnsubscribe() {
-  if (!selectedDevice.value) {
-    ElMessage.warning('请先在设备中心选择一个设备')
-    return
-  }
-  const ok = await unsubscribe(selectedDevice.value.address, characteristicUuid.value)
-  if (ok) ElMessage.success('已取消订阅')
-  else ElMessage.error('取消订阅失败')
-}
-
-function applyQuickCommand(value: string) {
-  dataHex.value = value
-}
-</script>
-
+<!-- 通信控制 -->
 <template>
   <section class="page-heading">
     <div>
@@ -179,7 +102,83 @@ function applyQuickCommand(value: string) {
     </el-card>
   </section>
 </template>
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useAgentStore } from '@/composables/useAgentStore'
+import { hexByteLength, hexToAscii, normalizeHex } from '@/utils/hex'
+import { eventTypeLabel, streamModeLabel } from '@/utils/labels'
 
+const { state, selectedDevice, write, subscribe, unsubscribe } = useAgentStore()
+
+const characteristicUuid = ref('00002a19-0000-1000-8000-00805f9b34fb')
+const dataHex = ref('AA 01 00 00')
+const response = ref(true)
+const monitorMode = ref<'HEX' | 'ASCII'>('HEX')
+
+const byteLength = computed(() => hexByteLength(dataHex.value))
+
+const monitorRows = computed(() =>
+  state.events.filter(
+    (event) =>
+      event.eventType === 'NOTIFICATION' ||
+      event.eventType === 'DATA_WRITTEN' ||
+      event.source === 'local',
+  ),
+)
+
+function displayData(value: string): string {
+  return monitorMode.value === 'ASCII' ? hexToAscii(value) : normalizeHex(value)
+}
+
+function formatTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
+}
+
+async function handleWrite() {
+  if (!selectedDevice.value) {
+    ElMessage.warning('请先在设备中心选择一个设备')
+    return
+  }
+  const payload = {
+    address: selectedDevice.value.address,
+    characteristicUuid: characteristicUuid.value,
+    dataHex: normalizeHex(dataHex.value),
+    response: response.value,
+  }
+  if (!payload.dataHex) {
+    ElMessage.warning('请输入有效的十六进制数据')
+    return
+  }
+  const ok = await write(payload)
+  if (ok) ElMessage.success('写入请求已发送')
+  else ElMessage.error('写入失败，请查看事件日志')
+}
+
+async function handleSubscribe() {
+  if (!selectedDevice.value) {
+    ElMessage.warning('请先在设备中心选择一个设备')
+    return
+  }
+  const ok = await subscribe(selectedDevice.value.address, characteristicUuid.value)
+  if (ok) ElMessage.success('订阅成功，通知将出现在下方监听区')
+  else ElMessage.error('订阅失败')
+}
+
+async function handleUnsubscribe() {
+  if (!selectedDevice.value) {
+    ElMessage.warning('请先在设备中心选择一个设备')
+    return
+  }
+  const ok = await unsubscribe(selectedDevice.value.address, characteristicUuid.value)
+  if (ok) ElMessage.success('已取消订阅')
+  else ElMessage.error('取消订阅失败')
+}
+
+function applyQuickCommand(value: string) {
+  dataHex.value = value
+}
+</script>
 <style scoped>
 .communication-grid {
   display: grid;

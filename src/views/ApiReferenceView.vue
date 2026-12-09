@@ -1,17 +1,4 @@
-<script setup lang="ts">
-import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
-
-const endpoints = [
-  { method: '查询', path: '/agent/info/health', usage: '健康检查与蓝牙状态' },
-  { method: '查询', path: '/agent/device/startScan?timeout=10', usage: '扫描设备' },
-  { method: '提交', path: '/agent/device/connectDevice', usage: '连接设备' },
-  { method: '提交', path: '/agent/device/disconnectDevice', usage: '断开设备' },
-  { method: '提交', path: '/agent/device/writeCharacteristic', usage: '写入特征值' },
-  { method: '提交', path: '/agent/device/subscribeCharacteristic', usage: '订阅通知' },
-  { method: '提交', path: '/agent/device/unsubscribeCharacteristic', usage: '取消订阅' },
-]
-</script>
-
+<!-- 接口映射 -->
 <template>
   <section class="page-heading">
     <div>
@@ -41,7 +28,19 @@ const endpoints = [
     />
   </el-card>
 </template>
+<script setup lang="ts">
+import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
 
+const endpoints = [
+  { method: '查询', path: '/agent/info/health', usage: '健康检查与蓝牙状态' },
+  { method: '查询', path: '/agent/device/startScan?timeout=10', usage: '扫描设备' },
+  { method: '提交', path: '/agent/device/connectDevice', usage: '连接设备' },
+  { method: '提交', path: '/agent/device/disconnectDevice', usage: '断开设备' },
+  { method: '提交', path: '/agent/device/writeCharacteristic', usage: '写入特征值' },
+  { method: '提交', path: '/agent/device/subscribeCharacteristic', usage: '订阅通知' },
+  { method: '提交', path: '/agent/device/unsubscribeCharacteristic', usage: '取消订阅' },
+]
+</script>
 <style scoped>
 .panel {
   margin-bottom: 16px;
