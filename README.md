@@ -1,67 +1,140 @@
-# Vue 3 + Vite 响应式基础模板
+# practical_grpc_web
 
-基于 Vue 3、Vite、TypeScript、Element Plus 的移动优先响应式模板。
+蓝牙代理项目的 Web 控制台。基于 Vue 3 + Vite + TypeScript + Element Plus，通过 Java 网关调用 Python gRPC Agent，提供设备扫描、连接、特征值读写、通知订阅和事件日志的可视化操作界面。
+
+## 系统链路
+
+```text
+practical_grpc_web  →  practical_grpc_java  →  practical_grpc_python  →  BLE 设备
+     REST/WS              HTTP + gRPC              gRPC + bleak
+```
+
+- Web 不直接连接 Python gRPC 服务。
+- Java 网关默认监听 `http://127.0.0.1:8000`。
+- Python Agent 默认监听 `127.0.0.1:50051`。
+- Web 开发服务器默认运行在 `http://localhost:3000`。
+
+详细设计见 [`docs/设计说明.md`](docs/设计说明.md)。
 
 ## 环境要求
+
 - Node.js 20.19+ 或 22.12+
 - npm 10+
-- 建议使用 Chrome / Edge 开发
+- Java 网关与 Python Agent（可选；未启动时自动使用演示数据）
 
 ## 启动
+
 ```bash
 npm install
 npm run dev
 ```
 
-构建：
+生产构建：
+
 ```bash
 npm run build
 npm run preview
 ```
 
+代码检查与格式化：
+
+```bash
+npm run format:check
+npm run format
+```
+
+## 环境变量
+
+公共配置在 `.env`，开发配置在 `.env.development`。
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `VITE_APP_TITLE` | 蓝牙代理控制台 | 页面标题 |
+| `VITE_API_BASE_URL` | `/api` | REST 基础路径 |
+| `VITE_PROXY_TARGET` | `http://127.0.0.1:8000` | Vite 代理目标（Java 网关） |
+| `VITE_WS_URL` | 空 | 显式 WebSocket 地址；留空时推导 `ws(s)://当前host/ws` |
+| `VITE_WS_EVENT_TOPIC` | `/receive/events` | 事件订阅主题 |
+| `VITE_API_TIMEOUT` | `15000` | 请求超时（毫秒） |
+| `VITE_USE_MOCK` | development 为 `true` | 后端不可用时启用演示数据 |
+| `VITE_PORT` | `3000` | 开发服务器端口 |
+
+Vite 已配置 `/api` 与 `/ws` 代理，开发时无需填写完整后端地址。
+
+## 页面功能
+
+| 路由 | 页面 | 功能 |
+| --- | --- | --- |
+| `/` | 工作台 | 网关状态、Agent 版本、设备统计、最近事件 |
+| `/devices` | 设备中心 | 设置扫描时长、扫描、连接/断开、选择设备 |
+| `/communication` | 通信控制 | 写特征值、订阅/取消订阅、HEX/ASCII 数据监听 |
+| `/events` | 事件日志 | 按类型/来源过滤事件流，查看操作日志 |
+| `/architecture` | 架构设计 | 调用链、接口映射、事件通道约定 |
+
+## Java 网关接口
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/agent/info/health` | 健康检查与蓝牙状态 |
+| GET | `/agent/device/startScan?timeout=10` | 扫描设备 |
+| POST | `/agent/device/connectDevice` | 连接设备 |
+| POST | `/agent/device/disconnectDevice` | 断开设备 |
+| POST | `/agent/device/writeCharacteristic` | 写入特征值 |
+| POST | `/agent/device/subscribeCharacteristic` | 订阅通知 |
+| POST | `/agent/device/unsubscribeCharacteristic` | 取消订阅 |
+
+请求体示例：
+
+```json
+{
+  "address": "AA:BB:CC:DD:EE:01",
+  "characteristicUuid": "00002a19-0000-1000-8000-00805f9b34fb",
+  "dataHex": "AA010000",
+  "response": true
+}
+```
+
+## 事件通道
+
+Web 使用原生 WebSocket + 轻量 STOMP 客户端连接 Java 网关 `/ws`，默认订阅 `/receive/events`，同时订阅 `/receive/messages` 作为兼容主题。
+
+当前 Java 项目的 `WebSocketController` 只实现了消息回声，尚未把 Python `EventService` 的流事件转发到 `/receive/events`。因此：
+
+- Java 网关在线但未转发事件时，Web 保持正常 REST 操作，事件区可显示本地操作反馈；
+- 开发模式开启 `VITE_USE_MOCK=true` 时，会生成模拟事件，便于完整演示；
+- 收到真实事件后，模拟事件会自动停止。
+
+## Mock 模式
+
+当健康接口请求失败且 `VITE_USE_MOCK=true` 时，前端自动切换到演示数据源：
+
+- 顶部显示“演示数据”标签；
+- 设备中心提供三台模拟设备；
+- 连接、写入、订阅等操作返回模拟结果；
+- 事件日志按 5 秒间隔生成模拟事件。
+
+该模式仅用于前端演示，不会请求真实蓝牙硬件。
+
 ## 目录结构
+
 ```text
 src/
-├── assets/
-├── components/
-│   ├── AppHeader.vue
-│   ├── AppSidebar.vue
-│   ├── ResponsiveDialog.vue
-│   └── ResponsiveTable.vue
-├── composables/
-│   └── useResponsive.ts
-├── layouts/
-│   └── AdminLayout.vue
-├── router/
-│   └── index.ts
-├── styles/
-│   ├── common.css
-│   ├── element-plus.css
-│   ├── reset.css
-│   ├── responsive.css
-│   └── variables.css
-├── views/
-│   └── DashboardView.vue
+├── api/                 # REST 客户端与 Mock 数据
+├── components/          # 布局组件与响应式组件
+├── composables/         # 全局状态与事件流客户端
+├── layouts/             # 后台布局
+├── router/              # 路由配置
+├── styles/              # 全局样式与设计变量
+├── types/               # 类型定义
+├── utils/               # HEX 工具
+├── views/               # 业务页面
 ├── App.vue
 └── main.ts
 ```
 
 ## 响应式约定
-- 手机：小于 768px
-- 平板：768px–1023px
-- 桌面：大于等于 1024px
-- 大屏：大于等于 1600px
-- 普通布局优先使用 CSS Media Queries；仅在确实需要切换交互/DOM 结构时使用 `useResponsive()`
-- 不给页面主体设置固定宽度；使用 `width: 100%`、`max-width`、Flex 和 Grid
-- 触摸目标建议至少 44×44 CSS px
-- 不使用 `user-scalable=no`
-- 表格在手机端使用卡片呈现，不强行压缩所有列
 
-## 适配检查
-建议至少检查 320、375、430、768、1024、1440、1920 CSS px。
-真实设备还应检查软键盘、横竖屏、安全区域、Safari 地址栏和触摸操作。
-
-## 自定义
-- 设计变量统一放在 `src/styles/variables.css`
-- 断点统一放在 `src/styles/responsive.css`（CSS 变量不能直接用于媒体查询，因此断点在媒体查询中保持统一）
-- 页面业务组件放在 `src/views/`
+- 手机：小于 768px，单列布局、抽屉菜单；
+- 平板：768px–1023px，双列卡片；
+- 桌面：大于等于 1024px，多列布局；
+- 触摸目标建议至少 44×44 CSS px；
+- 设计变量集中在 `src/styles/variables.css`，断点集中在 `src/styles/responsive.css`。
