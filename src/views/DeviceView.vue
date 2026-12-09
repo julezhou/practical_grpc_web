@@ -1,14 +1,40 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 import { useAgentStore } from '@/composables/useAgentStore'
 import type { BleDevice } from '@/types'
 
 const { state, connectedAddresses, scan, connect, disconnect, selectDevice } = useAgentStore()
 const timeout = ref(10)
+const keyword = ref('')
+const hideUnnamed = ref(false)
 
 function isConnected(address: string): boolean {
   return connectedAddresses.value.has(address)
+}
+
+function isUnnamed(device: BleDevice): boolean {
+  return !device.name?.trim() || device.name.trim() === '未命名设备'
+}
+
+// 扫描结果在 store 中已按信号强度排序，这里只做搜索与隐藏过滤，保持原有顺序
+const visibleDevices = computed(() => {
+  const text = keyword.value.trim().toLowerCase()
+  return state.devices.filter((device) => {
+    if (hideUnnamed.value && isUnnamed(device)) return false
+    if (!text) return true
+    if (device.name.toLowerCase().includes(text)) return true
+    if (device.address.toLowerCase().includes(text)) return true
+    return device.serviceUuids.some((uuid) => uuid.toLowerCase().includes(text))
+  })
+})
+
+function signalLabel(rssi: number): string {
+  if (rssi >= -60) return '强'
+  if (rssi >= -75) return '良好'
+  if (rssi >= -90) return '一般'
+  return '弱'
 }
 
 async function handleScan() {
@@ -62,13 +88,34 @@ function serviceLabel(device: BleDevice): string {
     class="mode-alert"
   />
 
+  <section class="device-toolbar">
+    <el-input
+      v-model="keyword"
+      class="device-search"
+      :prefix-icon="Search"
+      placeholder="搜索设备名称、服务标识或地址"
+      clearable
+    />
+    <div class="unnamed-filter">
+      <span>隐藏未命名设备</span>
+      <el-switch v-model="hideUnnamed" />
+    </div>
+    <span class="device-count">
+      显示 {{ visibleDevices.length }} / {{ state.devices.length }} 个设备
+    </span>
+  </section>
+
   <div v-if="state.devices.length === 0" class="empty-card">
     <el-empty description="还没有发现设备，点击右上角“扫描设备”开始" />
   </div>
 
+  <div v-else-if="visibleDevices.length === 0" class="empty-card">
+    <el-empty description="没有符合条件的设备，试试调整搜索词或显示未命名设备" />
+  </div>
+
   <section v-else class="device-grid">
     <el-card
-      v-for="device in state.devices"
+      v-for="device in visibleDevices"
       :key="device.address"
       class="device-card"
       :class="{ selected: state.selectedAddress === device.address }"
@@ -85,7 +132,7 @@ function serviceLabel(device: BleDevice): string {
       </div>
 
       <div class="device-meta">
-        <span>信号强度：{{ device.rssi }}</span>
+        <span>信号强度：{{ device.rssi }} dBm（{{ signalLabel(device.rssi) }}）</span>
         <span>可连接：{{ device.connectable ? '是' : '否' }}</span>
       </div>
 
@@ -123,6 +170,28 @@ function serviceLabel(device: BleDevice): string {
 }
 .mode-alert {
   margin-bottom: 16px;
+}
+.device-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.device-search {
+  width: 320px;
+  max-width: 100%;
+}
+.unnamed-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.device-count {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 12px;
 }
 .device-grid {
   display: grid;
@@ -181,6 +250,12 @@ function serviceLabel(device: BleDevice): string {
   }
   .scan-controls .el-button {
     flex: 1;
+  }
+  .device-search {
+    width: 100%;
+  }
+  .device-count {
+    margin-left: 0;
   }
 }
 </style>

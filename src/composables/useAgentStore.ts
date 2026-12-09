@@ -57,6 +57,11 @@ function messageOf(error: unknown): string {
   return text
 }
 
+// RSSI 越大信号越强（例如 -50 优于 -80），扫描结果统一按信号强度降序展示
+function sortBySignal(devices: BleDevice[]): BleDevice[] {
+  return [...devices].sort((a, b) => b.rssi - a.rssi)
+}
+
 function addLog(level: LogLevel, scope: string, message: string) {
   logCounter += 1
   state.logs.unshift({
@@ -104,7 +109,7 @@ async function bootstrap(): Promise<void> {
     addLog('WARN', '网关', `后端不可用，已切换演示数据：${messageOf(error)}`)
     await refreshHealth()
     const page = await mockApi.startScan(10)
-    state.devices = page.devices
+    state.devices = sortBySignal(page.devices)
     if (state.devices.length > 0) state.selectedAddress = state.devices[0].address
   }
 
@@ -123,9 +128,9 @@ async function scan(timeout: number): Promise<boolean> {
   state.scanning = true
   try {
     const page = await currentApi().startScan(timeout)
-    state.devices = page.devices
-    if (!state.selectedAddress && page.devices.length > 0) {
-      state.selectedAddress = page.devices[0].address
+    state.devices = sortBySignal(page.devices)
+    if (!state.selectedAddress && state.devices.length > 0) {
+      state.selectedAddress = state.devices[0].address
     }
     addLog('SUCCESS', '设备', page.message || `扫描完成，发现 ${page.count} 个设备`)
     await refreshHealth()
