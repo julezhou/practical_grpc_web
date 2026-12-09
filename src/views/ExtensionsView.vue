@@ -18,6 +18,12 @@ const items = [
     icon: Document,
     description: '查看网关接口路径、请求方式与实时事件主题约定。',
   },
+  {
+    path: '/extensions/events',
+    title: '事件日志',
+    icon: Document,
+    description: '查看系统生成的实时事件日志。',
+  },
 ]
 </script>
 

@@ -29,10 +29,6 @@ import {
         <el-icon><Operation /></el-icon>
         <span>通信控制</span>
       </el-menu-item>
-      <el-menu-item index="/events">
-        <el-icon><Document /></el-icon>
-        <span>事件日志</span>
-      </el-menu-item>
       <el-sub-menu index="extensions">
         <template #title>
           <el-icon><Setting /></el-icon>
@@ -44,6 +40,7 @@ import {
         </el-menu-item>
         <el-menu-item index="/extensions/architecture">架构设计</el-menu-item>
         <el-menu-item index="/extensions/api">接口映射</el-menu-item>
+        <el-menu-item index="/extensions/events">事件日志</el-menu-item>
       </el-sub-menu>
     </el-menu>
   </aside>

@@ -23,7 +23,6 @@ const router = createRouter({
           component: CommunicationView,
           meta: { title: '通信控制' },
         },
-        { path: 'events', name: 'events', component: EventLogView, meta: { title: '事件日志' } },
         {
           path: 'extensions',
           name: 'extensions',
@@ -41,6 +40,12 @@ const router = createRouter({
           name: 'api-reference',
           component: ApiReferenceView,
           meta: { title: '接口映射', group: 'extensions' },
+        },
+        {
+          path: 'extensions/events',
+          name: 'log-events',
+          component: EventLogView,
+          meta: { title: '事件日志', group: 'extensions' },
         },
         { path: 'architecture', redirect: '/extensions/architecture' },
       ],

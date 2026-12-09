@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
-import { Connection, Document, House, Operation, Setting } from '@element-plus/icons-vue'
+import { Connection, House, Operation, Setting } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -9,7 +9,6 @@ const items = [
   { path: '/', label: '工作台', icon: House },
   { path: '/devices', label: '设备中心', icon: Connection },
   { path: '/communication', label: '通信控制', icon: Operation },
-  { path: '/events', label: '事件日志', icon: Document },
   { path: '/extensions', label: '拓展功能', icon: Setting },
 ]
 
