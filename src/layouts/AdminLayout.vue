@@ -21,6 +21,9 @@
 
     <!-- 手机：底部固定五项导航 -->
     <MobileTabBar :nav-key="activeNavKey" />
+
+    <!-- 全局悬浮实时事件面板：任意页面可见，支持透明度调节与拖动 -->
+    <FloatingEventPanel />
   </div>
 </template>
 
@@ -29,6 +32,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import MobileTabBar from '@/components/MobileTabBar.vue'
+import FloatingEventPanel from '@/components/FloatingEventPanel.vue'
 import appConfig from '@/config'
 
 const route = useRoute()

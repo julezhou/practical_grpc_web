@@ -4,9 +4,9 @@ import type { RouteRecordRaw } from 'vue-router'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import { EXTENSION_NAV, PRIMARY_NAV } from '@/constants/navigation'
 
-/** 四个一级业务页面按需加载，首屏只下载当前页面代码 */
+/** 五个一级业务页面按需加载，首屏只下载当前页面代码 */
 const DashboardView = () => import('@/views/DashboardView.vue')
-const DeviceCenterView = () => import('@/views/DeviceCenterView.vue')
+const BluetoothScanView = () => import('@/views/BluetoothScanView.vue')
 const DeviceManagementView = () => import('@/views/DeviceManagementView.vue')
 const CommunicationView = () => import('@/views/CommunicationView.vue')
 const ExtensionsView = () => import('@/views/ExtensionsView.vue')
@@ -59,9 +59,9 @@ const routes: RouteRecordRaw[] = [
         meta: { title: PRIMARY_NAV[0].title, navKey: PRIMARY_NAV[0].key },
       },
       {
-        path: 'devices',
+        path: 'bluetooth-scan',
         name: PRIMARY_NAV[1].key,
-        component: DeviceCenterView,
+        component: BluetoothScanView,
         meta: { title: PRIMARY_NAV[1].title, navKey: PRIMARY_NAV[1].key },
       },
       {

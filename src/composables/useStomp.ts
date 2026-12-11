@@ -187,6 +187,8 @@ function connect(topics: string[] = [appConfig.wsTopic]): void {
     state.status = 'idle'
     subscribedTopics.clear()
     addMessage('system', '', 'WebSocket 已断开')
+    // 关键：断开后必须重置 socket 引用，否则下次 connect 会误判为“已连接”而跳过重建
+    socket = null
   }
 }
 

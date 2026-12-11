@@ -16,13 +16,13 @@ import type { AgAgentVo, AgentEvent } from '@/types/agent'
 
 /** 前端统一后的蓝牙设备条目（来自扫描发现事件或已连接设备快照） */
 export interface BlePeripheral {
-  /** 设备标识：Agent 范围内等于 BLE 地址 */
+  /** 设备 ID：Agent 范围内用于命令定位的唯一标识（当前后端约定等于 BLE 地址，但语义上独立） */
   deviceId: string
-  /** MAC / 地址 */
-  address: string
+  /** MAC：蓝牙设备的物理地址（扫描结果中的 address 字段，如 AA:BB:CC:DD:EE:FF） */
+  mac: string
   /** 广播名（可能为空） */
   name: string
-  /** 信号强度（可能为空） */
+  /** 信号强度（可能为空，越接近 0 信号越强） */
   rssi: number | null
   /** 广播中携带的服务 UUID（用于 mac+service 精准定位） */
   serviceUuids: string[]
@@ -71,7 +71,8 @@ let nextEventId = 1
 
 /** 从事件负载里提取设备信息，构造 / 更新蓝牙设备视图 */
 function upsertPeripheral(data: Record<string, unknown>): void {
-  const deviceId = String(data.deviceId ?? data.address ?? '')
+  // 用 || 而非 ??：deviceId 可能为空字符串（protobuf 默认值），此时应回退到 address
+  const deviceId = String(data.deviceId || data.address || '')
   if (!deviceId) return
 
   const existing = state.peripherals.find((item) => item.deviceId === deviceId)
@@ -80,6 +81,8 @@ function upsertPeripheral(data: Record<string, unknown>): void {
   const connected =
     data.connected != null ? Boolean(data.connected) : existing?.connected ?? false
 
+  // MAC 取扫描结果中的 address 字段，与 deviceId 严格区分
+  const mac = String(data.address ?? data.mac ?? existing?.mac ?? '')
   // 提取广播中的服务 UUID（兼容 service_uuids / serviceUuids 两种写法）
   const rawServices = data.service_uuids ?? data.serviceUuids
   const serviceUuids: string[] = Array.isArray(rawServices)
@@ -88,7 +91,7 @@ function upsertPeripheral(data: Record<string, unknown>): void {
 
   const entry: BlePeripheral = {
     deviceId,
-    address: String(data.address ?? deviceId),
+    mac,
     name: name || existing?.name || '',
     rssi: rssi ?? existing?.rssi ?? null,
     serviceUuids,
@@ -121,11 +124,11 @@ export interface DuplicateGroup {
 function detectDuplicates(peripherals: BlePeripheral[]): DuplicateGroup[] {
   const groups = new Map<string, BlePeripheral[]>()
   for (const item of peripherals) {
-    // 无服务 UUID 时用地址本身作为定位键（仅 mac 定位）
+    // 无服务 UUID 时用 MAC 本身作为定位键（仅 mac 定位）
     const keys =
       item.serviceUuids.length > 0
-        ? item.serviceUuids.map((svc) => `${item.address}|${svc}`)
-        : [`${item.address}|`]
+        ? item.serviceUuids.map((svc) => `${item.mac}|${svc}`)
+        : [`${item.mac}|`]
     for (const key of keys) {
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key)!.push(item)
@@ -190,34 +193,40 @@ function handleEvent(frame: { body: string }): void {
   }
   if (!event || typeof event.type !== 'string') return
 
-  // 设备相关事件同步维护设备视图
-  const type = event.type
-  if (
-    type === 'device_discovered' ||
-    type === 'device_updated' ||
-    type === 'device_connected' ||
-    type === 'device_disconnected'
-  ) {
-    upsertPeripheral(event.data)
-    // 连接 / 断开事件直接标记连接状态
-    if (type === 'device_connected') {
-      const id = String(event.data.deviceId ?? event.data.address ?? '')
-      const item = state.peripherals.find((p) => p.deviceId === id)
-      if (item) item.connected = true
-    } else if (type === 'device_disconnected') {
-      const id = String(event.data.deviceId ?? event.data.address ?? '')
-      const item = state.peripherals.find((p) => p.deviceId === id)
-      if (item) item.connected = false
+  // 单条事件处理失败不应中断整条订阅链路，隔离异常
+  try {
+    // 设备相关事件同步维护设备视图
+    const type = event.type
+    if (
+      type === 'device_discovered' ||
+      type === 'device_updated' ||
+      type === 'device_connected' ||
+      type === 'device_disconnected'
+    ) {
+      upsertPeripheral(event.data)
+      // 连接 / 断开事件直接标记连接状态
+      if (type === 'device_connected') {
+        const id = String(event.data.deviceId ?? event.data.address ?? '')
+        const item = state.peripherals.find((p) => p.deviceId === id)
+        if (item) item.connected = true
+      } else if (type === 'device_disconnected') {
+        const id = String(event.data.deviceId ?? event.data.address ?? '')
+        const item = state.peripherals.find((p) => p.deviceId === id)
+        if (item) item.connected = false
+      }
     }
+  } catch (error) {
+    // 设备视图更新失败不影响事件流记录
+    console.warn('[useAgentStore] 更新设备视图失败:', error)
   }
 
   state.events.unshift({
     id: nextEventId++,
-    type,
+    type: event.type,
     tenantId: event.tenantId ?? '',
     agentId: event.agentId ?? '',
     sentAt: event.sentAt ?? '',
-    summary: summarize(type, event.data ?? {}),
+    summary: summarize(event.type, event.data ?? {}),
     data: event.data ?? {},
   })
   if (state.events.length > 100) {
@@ -242,7 +251,7 @@ async function loadAgents(): Promise<void> {
         } else {
           state.peripherals.unshift({
             deviceId,
-            address: String(device.address ?? deviceId),
+            mac: String(device.address ?? deviceId),
             name: device.name != null ? String(device.name) : '',
             rssi: device.rssi != null ? Number(device.rssi) : null,
             serviceUuids: [],
@@ -277,6 +286,10 @@ const onlineCount = computed(() => state.agents.filter((item) => item.online).le
 const connectedCount = computed(() => state.peripherals.filter((item) => item.connected).length)
 /** 「mac + service UUID」重复分组：同一组合对应多台设备时告警 */
 const duplicates = computed(() => detectDuplicates(state.peripherals))
+/** 蓝牙设备按信号强度降序排列（RSSI 越大越靠前，null 排最后），用于扫描页展示 */
+const sortedPeripherals = computed(() =>
+  [...state.peripherals].sort((a, b) => (b.rssi ?? Number.NEGATIVE_INFINITY) - (a.rssi ?? Number.NEGATIVE_INFINITY)),
+)
 
 export function useAgentStore() {
   return {
@@ -284,6 +297,7 @@ export function useAgentStore() {
     onlineCount,
     connectedCount,
     duplicates,
+    sortedPeripherals,
     loadAgents,
     ensureEventSubscription,
     handleEvent,

@@ -12,9 +12,9 @@ export const PRIMARY_NAV: NavItem[] = [
     icon: 'House',
   },
   {
-    key: 'devices',
-    path: '/devices',
-    title: '蓝牙设备',
+    key: 'bluetooth-scan',
+    path: '/bluetooth-scan',
+    title: '蓝牙扫描',
     icon: 'Monitor',
   },
   {

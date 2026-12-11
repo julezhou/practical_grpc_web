@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="工作台"
-      description="预设设备、Agent 会话与蓝牙设备的综合概览，数据来自 Java 网关接口与实时事件。"
+      description="预设设备台账、Agent 会话与蓝牙扫描设备的综合概览，数据来自 Java 网关接口与实时事件。"
     >
       <template #actions>
         <el-button :loading="state.loading || agentState.loading" @click="loadAllData">
@@ -18,6 +18,15 @@
       show-icon
       class="mt-md"
       @close="state.error = ''"
+    />
+
+    <el-alert
+      v-if="agentState.error"
+      :title="agentState.error"
+      type="error"
+      show-icon
+      class="mt-md"
+      @close="agentState.error = ''"
     />
 
     <!-- 统计卡片：预设设备 + Agent/蓝牙设备概览 -->
@@ -38,13 +47,18 @@
         <div class="stat-hint">共 {{ agentState.agents.length }} 个会话</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">已连接蓝牙设备</div>
+        <div class="stat-label">已发现蓝牙设备</div>
+        <div class="stat-value">{{ agentState.peripherals.length }}</div>
+        <div class="stat-hint">扫描发现的真实周边设备</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">已连接设备</div>
         <div class="stat-value">{{ connectedCount }}</div>
-        <div class="stat-hint">共发现 {{ agentState.peripherals.length }} 个</div>
+        <div class="stat-hint">当前保持连接的设备数量</div>
       </div>
     </div>
 
-    <!-- 常用入口：通过路由跳转，不耦合具体业务组件 -->
+    <!-- 快捷入口：通过路由跳转，不耦合具体业务组件 -->
     <section class="panel">
       <h2 class="panel-title">快捷入口</h2>
       <div class="toolbar" style="margin-bottom: 0">
@@ -61,29 +75,9 @@
       </div>
     </section>
 
-    <!-- 最近预设设备：帮助使用者快速判断后端是否有数据 -->
+    <!-- Agent 会话 -->
     <section class="panel">
-      <h2 class="panel-title">最近预设设备</h2>
-      <el-table :data="recentDevices" size="small" empty-text="暂无预设设备数据">
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="deviceName" label="预设设备名称" min-width="140" />
-        <el-table-column prop="deviceMac" label="MAC" min-width="150" />
-        <el-table-column label="自动连接" width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.isAutoConnect ? 'success' : 'info'" size="small">
-              {{ row.isAutoConnect ? '是' : '否' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="更新时间" min-width="170">
-          <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
-        </el-table-column>
-      </el-table>
-    </section>
-
-    <!-- 在线 Agent 与蓝牙设备概览 -->
-    <section class="panel">
-      <h2 class="panel-title">Agent 与蓝牙设备</h2>
+      <h2 class="panel-title">Agent 会话</h2>
       <el-table
         v-loading="agentState.loading"
         :data="agentState.agents"
@@ -116,6 +110,26 @@
         </el-table-column>
       </el-table>
     </section>
+
+    <!-- 最近预设设备：帮助使用者快速判断后端是否有数据 -->
+    <section class="panel">
+      <h2 class="panel-title">最近预设设备</h2>
+      <el-table :data="recentDevices" size="small" empty-text="暂无预设设备数据">
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="deviceName" label="预设设备名称" min-width="140" />
+        <el-table-column prop="deviceMac" label="MAC" min-width="150" />
+        <el-table-column label="自动连接" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.isAutoConnect ? 'success' : 'info'" size="small">
+              {{ row.isAutoConnect ? '是' : '否' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="更新时间" min-width="170">
+          <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
+        </el-table-column>
+      </el-table>
+    </section>
   </div>
 </template>
 
@@ -130,8 +144,7 @@ import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
 const { state, deviceCount, autoConnectCount, loadAll } = useDeviceStore()
-const { state: agentState, onlineCount, connectedCount, loadAgents, ensureEventSubscription } =
-  useAgentStore()
+const { state: agentState, onlineCount, connectedCount, loadAgents } = useAgentStore()
 
 /** 快捷入口直接复用一级导航配置，避免重复维护文案 */
 const quickEntries = PRIMARY_NAV.filter((item) => item.key !== 'dashboard').map((item) => ({
@@ -148,7 +161,6 @@ async function loadAllData(): Promise<void> {
 }
 
 onMounted(() => {
-  ensureEventSubscription()
   void loadAllData()
 })
 </script>

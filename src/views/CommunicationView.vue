@@ -115,6 +115,14 @@
 
         <!-- 扫描控制 -->
         <el-tab-pane label="扫描控制">
+          <!-- 扫描方式说明：由 MAC / 服务 UUID / 自动连接 三要素组合出四种扫描方式 -->
+          <el-alert
+            type="info"
+            show-icon
+            :closable="false"
+            title="扫描方式：无 MAC 且无服务 UUID = 扫描全部；有服务 UUID 无 MAC = 扫描含该服务的设备；有服务 UUID 且有 MAC = 精准定位扫描；开启「自动连接」则扫描结束后自动连接信号最强的设备。"
+            class="mb-md"
+          />
           <div class="form-grid">
             <el-form-item label="扫描时长（秒，0 为默认）">
               <el-input-number v-model="scanForm.durationSeconds" :min="0" style="width: 100%" />
@@ -128,6 +136,15 @@
                 placeholder="例如 180F,180A；勾选上方开关可自动带入台账服务 UUID"
                 :disabled="scanForm.usePresetServices"
               />
+            </el-form-item>
+            <el-form-item label="目标设备 MAC（精准定位，可留空）">
+              <el-input
+                v-model="scanForm.targetMac"
+                placeholder="例如 AA:BB:CC:DD:EE:FF；留空则扫描所有匹配服务 UUID 的设备"
+              />
+            </el-form-item>
+            <el-form-item label="扫描后自动连接信号最强设备">
+              <el-switch v-model="scanForm.autoConnect" />
             </el-form-item>
             <el-form-item label="名称前缀过滤">
               <el-input v-model="scanForm.namePrefix" placeholder="可选" />
@@ -231,19 +248,6 @@
         </el-tab-pane>
       </el-tabs>
     </section>
-
-    <!-- 实时事件流：来自 /receive/events 的命令与蓝牙事件 -->
-    <section class="panel">
-      <h3 class="panel-title">实时事件</h3>
-      <div class="log-console">
-        <div v-for="event in agentState.events" :key="event.id" class="log-line is-in">
-          [{{ event.sentAt }}] {{ event.summary }}
-        </div>
-        <div v-if="agentState.events.length === 0" class="empty-hint">
-          暂无事件，命令下发后执行进度会在此实时展示
-        </div>
-      </div>
-    </section>
   </div>
 </template>
 
@@ -263,7 +267,7 @@ import { hexToBytes } from '@/utils/hex'
 const route = useRoute()
 const { state: deviceState, loadAll, loadDetail } = useDeviceStore()
 const { state: stompState, connect, disconnect, send } = useStomp()
-const { state: agentState, ensureEventSubscription } = useAgentStore()
+const { ensureEventSubscription } = useAgentStore()
 
 const submitting = ref(false)
 const messageText = ref('')
@@ -285,6 +289,8 @@ const scanForm = reactive({
   durationSeconds: 5,
   serviceText: '',
   usePresetServices: true,
+  targetMac: '',
+  autoConnect: false,
   namePrefix: '',
   adapterId: '',
   allowDuplicates: false,
@@ -503,6 +509,8 @@ async function handleStartScan(): Promise<void> {
       namePrefix: scanForm.namePrefix,
       allowDuplicates: scanForm.allowDuplicates,
       adapterId: scanForm.adapterId,
+      targetMac: scanForm.targetMac.trim(),
+      autoConnect: scanForm.autoConnect,
     })
     scanForm.scanId = result.scanId
     ElMessage.success(

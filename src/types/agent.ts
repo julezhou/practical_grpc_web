@@ -16,6 +16,10 @@ export interface ScanCommandPayload {
   namePrefix?: string
   allowDuplicates?: boolean
   adapterId?: string
+  /** 目标设备 MAC 过滤：非空时只扫描 MAC 匹配的设备（mac + 服务 UUID 精准定位） */
+  targetMac?: string
+  /** 扫描结束后自动连接信号强度（RSSI）最高的设备 */
+  autoConnect?: boolean
 }
 
 /** /agent/device/connectDevice，对应 AgConnectDeviceBo */
