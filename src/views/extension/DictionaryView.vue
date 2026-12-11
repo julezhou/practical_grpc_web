@@ -49,20 +49,20 @@ import { UUID_TYPE_PRESETS } from '@/constants/dictionaries'
 /**
  * 名词定义：全站统一口径，避免“预设设备”与“蓝牙设备”混用。
  * - 预设设备：BleDeviceController / BleDeviceUuidController 管理的台账配置，归属「设备管理」；
- * - 蓝牙设备：Python Agent 扫描发现的真实周边设备，是通信控制命令的操作对象。
+ * - 蓝牙设备：Python Agent 扫描发现的真实周边设备，是「蓝牙设备」页与通信控制命令的操作对象。
  */
 const terms = [
   {
     term: '预设设备',
     meaning:
       'Java 网关 SQLite 台账中预先登记的设备配置（名称、MAC、UUID、连接模式），由 BleDeviceController / BleDeviceUuidController 管理。',
-    scope: '设备管理（增删改）、设备中心（只读浏览）、工作台统计、字段字典、UUID 查询',
+    scope: '设备管理（增删改）、工作台统计、字段字典、UUID 查询',
   },
   {
     term: '蓝牙设备',
     meaning:
       'Python Agent 通过 BLE 扫描发现的真实周边设备，以 MAC/蓝牙设备 ID 标识；扫描、连接、断开与 GATT 读写均针对它。',
-    scope: '通信控制（扫描控制、连接管理、特征值）',
+    scope: '蓝牙设备（实时浏览）、通信控制（扫描控制、连接管理、特征值）',
   },
 ]
 

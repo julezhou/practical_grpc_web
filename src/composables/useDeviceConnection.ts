@@ -10,9 +10,10 @@ import { useStomp } from './useStomp'
  * 数据流：
  * 1. 调用 AgentDeviceController.connectDevice 提交连接命令；
  * 2. 同时订阅 STOMP 事件，尝试从 DEVICE_CONNECTED 等事件中提取 MAC；
- * 3. 若后端尚未转发蓝牙设备事件，则退化为使用台账中已有 MAC 或 deviceId。
+ * 3. 后端已实现事件转发，正常情况下能从 /receive/events 拿到真实连接结果；
+ *    若事件尚未到达（超时），则退化为使用台账中已有 MAC 或 deviceId。
  *
- * 这样后端补齐事件转发后，前端无需改调用方即可自动拿到真实连接结果。
+ * 后端事件转发已打通，前端无需改调用方即可自动拿到真实连接结果。
  */
 
 interface ConnectionState {
@@ -170,7 +171,7 @@ export async function connectAndFillMac(
   const targetDeviceId = deviceId.trim()
 
   try {
-    const message = await agentApi.connectDevice({
+    const { commandId } = await agentApi.connectDevice({
       deviceId: targetDeviceId,
       timeoutMs,
       autoSubscribeNotifications,
@@ -188,7 +189,8 @@ export async function connectAndFillMac(
 
     state.connectedMac = mac
     state.source = source
-    state.message = `${message}；MAC 来源：${source || '未获取到'}`
+    const message = `连接命令已下发 command_id=${commandId}；MAC 来源：${source || '未获取到'}`
+    state.message = message
     return { mac, source, message }
   } catch (error) {
     state.message = error instanceof Error ? error.message : '连接命令提交失败'

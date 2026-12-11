@@ -24,7 +24,7 @@ import type {
  */
 
 interface DeviceState {
-  /** 当前页展示的数据（设备中心、设备管理共用） */
+  /** 当前页展示的数据（设备管理分页使用，工作台/表单下拉使用 allItems） */
   pageItems: BleDeviceVo[]
   /** 不分页的轻量列表，供工作台统计与表单下拉使用 */
   allItems: BleDeviceVo[]

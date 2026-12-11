@@ -19,16 +19,17 @@
 
     <section class="panel">
       <h3 class="panel-title">系统调用链</h3>
-      <el-steps :active="4" align-center finish-status="success">
+      <el-steps :active="5" align-center finish-status="success">
         <el-step title="Web" description="Vue 页面提交表单" />
         <el-step title="Java 网关" description="REST 校验与业务处理" />
         <el-step title="MQTT" description="Agent 上行/下行主题" />
         <el-step title="Python Agent" description="BLE 扫描与 GATT 操作" />
-        <el-step title="事件回传" description="蓝牙设备事件上行（待转发）" />
+        <el-step title="事件回传" description="蓝牙设备事件实时推送" />
       </el-steps>
       <p class="page-desc mt-lg">
-        目前预设设备台账的查询/修改链路已经打通；Agent 命令链路在 Java
-        侧仍是桩实现；蓝牙设备事件已被 MQTT 订阅者接收并打印日志，但尚未推送到 WebSocket。
+        预设设备台账的查询/修改链路、Agent 命令下发链路、蓝牙设备事件回传链路均已打通：
+        Web 提交命令 → Java 转换为 protobuf 经 MQTT 下发 → Python Agent 执行 →
+        上行 CommandAck / CommandResult / ScanEvent / DeviceEvent → Java 转发到 /receive/events。
       </p>
     </section>
 
@@ -75,5 +76,5 @@ STOMP：
   连接端点  /ws
   发送目标  /send/messages
   订阅主题  /receive/messages（已实现回声）
-  事件主题  /receive/events（尚未转发蓝牙设备事件）`
+  事件主题  /receive/events（Agent 上行事件实时转发）`
 </script>

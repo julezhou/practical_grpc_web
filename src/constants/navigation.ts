@@ -14,7 +14,7 @@ export const PRIMARY_NAV: NavItem[] = [
   {
     key: 'devices',
     path: '/devices',
-    title: '设备中心',
+    title: '蓝牙设备',
     icon: 'Monitor',
   },
   {

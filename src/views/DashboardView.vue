@@ -2,10 +2,12 @@
   <div>
     <PageHeader
       title="工作台"
-      description="预设设备概览与常用入口，数据来自 Java 网关的预设设备接口。"
+      description="预设设备、Agent 会话与蓝牙设备的综合概览，数据来自 Java 网关接口与实时事件。"
     >
       <template #actions>
-        <el-button :loading="state.loading" @click="loadAll">刷新概览</el-button>
+        <el-button :loading="state.loading || agentState.loading" @click="loadAllData">
+          刷新概览
+        </el-button>
       </template>
     </PageHeader>
 
@@ -18,7 +20,7 @@
       @close="state.error = ''"
     />
 
-    <!-- 统计卡片：全部来自共享预设设备状态，不额外发请求 -->
+    <!-- 统计卡片：预设设备 + Agent/蓝牙设备概览 -->
     <div class="stat-grid">
       <div class="stat-card">
         <div class="stat-label">预设设备总数</div>
@@ -31,14 +33,14 @@
         <div class="stat-hint">isAutoConnect = true</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">已登记接口</div>
-        <div class="stat-value">{{ endpointCount }}</div>
-        <div class="stat-hint">详见“拓展功能 / 接口映射”</div>
+        <div class="stat-label">在线 Agent</div>
+        <div class="stat-value">{{ onlineCount }}</div>
+        <div class="stat-hint">共 {{ agentState.agents.length }} 个会话</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">一级导航</div>
-        <div class="stat-value">{{ primaryCount }}</div>
-        <div class="stat-hint">PC 与手机端保持一致</div>
+        <div class="stat-label">已连接蓝牙设备</div>
+        <div class="stat-value">{{ connectedCount }}</div>
+        <div class="stat-hint">共发现 {{ agentState.peripherals.length }} 个</div>
       </div>
     </div>
 
@@ -78,6 +80,42 @@
         </el-table-column>
       </el-table>
     </section>
+
+    <!-- 在线 Agent 与蓝牙设备概览 -->
+    <section class="panel">
+      <h2 class="panel-title">Agent 与蓝牙设备</h2>
+      <el-table
+        v-loading="agentState.loading"
+        :data="agentState.agents"
+        size="small"
+        empty-text="暂无 Agent 会话，请确认 Python Agent 已连接 MQTT"
+      >
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.online ? 'success' : 'info'" size="small">
+              {{ row.online ? '在线' : '离线' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="Agent ID" min-width="150">
+          <template #default="{ row }">
+            <span class="mono">{{ row.agentId || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="主机" min-width="130">
+          <template #default="{ row }">{{ row.hostname || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="连接设备" width="100">
+          <template #default="{ row }">{{ row.connectedDeviceCount ?? 0 }}</template>
+        </el-table-column>
+        <el-table-column label="扫描任务" width="100">
+          <template #default="{ row }">{{ row.activeScanCount ?? 0 }}</template>
+        </el-table-column>
+        <el-table-column label="最近活跃" min-width="170">
+          <template #default="{ row }">{{ formatDateTime(row.lastSeenAt) }}</template>
+        </el-table-column>
+      </el-table>
+    </section>
   </div>
 </template>
 
@@ -85,13 +123,15 @@
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
-import { ENDPOINT_DOCS } from '@/constants/apiEndpoints'
 import { PRIMARY_NAV } from '@/constants/navigation'
+import { useAgentStore } from '@/composables/useAgentStore'
 import { useDeviceStore } from '@/composables/useDeviceStore'
 import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
 const { state, deviceCount, autoConnectCount, loadAll } = useDeviceStore()
+const { state: agentState, onlineCount, connectedCount, loadAgents, ensureEventSubscription } =
+  useAgentStore()
 
 /** 快捷入口直接复用一级导航配置，避免重复维护文案 */
 const quickEntries = PRIMARY_NAV.filter((item) => item.key !== 'dashboard').map((item) => ({
@@ -100,9 +140,15 @@ const quickEntries = PRIMARY_NAV.filter((item) => item.key !== 'dashboard').map(
   icon: item.icon,
 }))
 
-const endpointCount = computed(() => ENDPOINT_DOCS.length)
-const primaryCount = computed(() => PRIMARY_NAV.length)
 const recentDevices = computed(() => state.allItems.slice(0, 5))
 
-onMounted(loadAll)
+/** 一次性刷新预设设备与 Agent 会话 */
+async function loadAllData(): Promise<void> {
+  await Promise.all([loadAll(), loadAgents()])
+}
+
+onMounted(() => {
+  ensureEventSubscription()
+  void loadAllData()
+})
 </script>

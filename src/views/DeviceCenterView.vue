@@ -1,11 +1,11 @@
 <template>
   <div>
     <PageHeader
-      title="设备中心"
-      description="分页浏览台账中已登记的预设设备，可展开查看其 UUID 配置。"
+      title="蓝牙设备"
+      description="浏览 Python Agent 扫描发现的真实蓝牙设备，以及 Agent 会话与实时事件。"
     >
       <template #actions>
-        <el-button :loading="state.loading" @click="loadPage">刷新列表</el-button>
+        <el-button :loading="agentState.loading" @click="refresh">刷新</el-button>
       </template>
     </PageHeader>
 
@@ -13,186 +13,164 @@
       type="info"
       show-icon
       :closable="false"
-      title="本页为预设设备的只读浏览视图；新增、编辑、删除请前往一级导航「设备管理」。"
+      title="本页展示扫描发现的「蓝牙设备」；台账中的「预设设备」请在「设备管理」维护。"
       class="mt-md"
     />
 
     <el-alert
-      v-if="state.error"
-      :title="state.error"
+      v-if="agentState.error"
+      :title="agentState.error"
       type="error"
       show-icon
       class="mt-md"
-      @close="state.error = ''"
+      @close="agentState.error = ''"
     />
 
-    <section class="panel">
-      <!-- 查询条件直接绑定到共享状态，切换筛选后由 loadPage 决定走哪个接口 -->
-      <div class="toolbar">
-        <el-input
-          v-model="state.query.deviceName"
-          placeholder="预设设备名称"
-          clearable
-          style="width: 180px"
-          @keyup.enter="handleSearch"
-        />
-        <el-input
-          v-model="state.query.deviceMac"
-          placeholder="MAC 地址"
-          clearable
-          style="width: 180px"
-          @keyup.enter="handleSearch"
-        />
-        <el-select v-model="state.query.isAutoConnect" style="width: 140px">
-          <el-option label="全部连接模式" :value="null" />
-          <el-option label="自动连接" :value="true" />
-          <el-option label="手动连接" :value="false" />
-        </el-select>
-        <el-button type="primary" :loading="state.loading" @click="handleSearch">查询</el-button>
-        <el-button @click="handleReset">重置</el-button>
+    <!-- 统计卡片：Agent 会话与蓝牙设备概览 -->
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-label">在线 Agent</div>
+        <div class="stat-value">{{ onlineCount }}</div>
+        <div class="stat-hint">共 {{ agentState.agents.length }} 个会话</div>
       </div>
+      <div class="stat-card">
+        <div class="stat-label">已发现蓝牙设备</div>
+        <div class="stat-value">{{ agentState.peripherals.length }}</div>
+        <div class="stat-hint">来自 device_discovered 事件</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">已连接设备</div>
+        <div class="stat-value">{{ connectedCount }}</div>
+        <div class="stat-hint">来自 device_connected 事件</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">实时事件</div>
+        <div class="stat-value">{{ agentState.events.length }}</div>
+        <div class="stat-hint">最近 /receive/events 推送</div>
+      </div>
+    </div>
 
+    <!-- Agent 会话列表 -->
+    <section class="panel">
+      <h2 class="panel-title">Agent 会话</h2>
       <el-table
-        v-loading="state.loading"
-        :data="state.pageItems"
-        empty-text="没有符合条件的预设设备"
-        stripe
-        style="width: 100%"
+        v-loading="agentState.loading"
+        :data="agentState.agents"
+        size="small"
+        empty-text="暂无 Agent 会话，请确认 Python Agent 已连接 MQTT"
       >
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="deviceName" label="预设设备名称" min-width="150" />
-        <el-table-column prop="deviceMac" label="MAC 地址" min-width="160">
+        <el-table-column label="状态" width="90">
           <template #default="{ row }">
-            <span class="mono">{{ formatText(row.deviceMac) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="连接模式" width="110">
-          <template #default="{ row }">
-            <el-tag :type="row.isAutoConnect ? 'success' : 'info'" size="small">
-              {{ autoConnectLabel(row.isAutoConnect) }}
+            <el-tag :type="row.online ? 'success' : 'info'" size="small">
+              {{ row.online ? '在线' : '离线' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="deviceDescription" label="描述" min-width="180">
-          <template #default="{ row }">{{ formatText(row.deviceDescription) }}</template>
-        </el-table-column>
-        <el-table-column label="更新时间" min-width="170">
-          <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column prop="agentId" label="Agent ID" min-width="140">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row.id)">详情</el-button>
-            <el-button link type="primary" @click="goManage(row.id)">管理</el-button>
+            <span class="mono">{{ row.agentId || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="hostname" label="主机" min-width="130">
+          <template #default="{ row }">{{ row.hostname || '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="platform" label="平台" min-width="110">
+          <template #default="{ row }">{{ row.platform || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="连接设备" width="110">
+          <template #default="{ row }">{{ row.connectedDeviceCount ?? 0 }}</template>
+        </el-table-column>
+        <el-table-column label="扫描任务" width="100">
+          <template #default="{ row }">{{ row.activeScanCount ?? 0 }}</template>
+        </el-table-column>
+        <el-table-column label="最近活跃" min-width="170">
+          <template #default="{ row }">{{ formatDateTime(row.lastSeenAt) }}</template>
+        </el-table-column>
+      </el-table>
+    </section>
+
+    <!-- 蓝牙设备视图：扫描发现的真实周边设备 -->
+    <section class="panel">
+      <h2 class="panel-title">蓝牙设备</h2>
+      <el-table
+        :data="agentState.peripherals"
+        size="small"
+        empty-text="暂无扫描到的蓝牙设备，请前往「通信控制」开始扫描"
+      >
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.connected ? 'success' : 'info'" size="small">
+              {{ row.connected ? '已连接' : '未连接' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="MAC / 地址" min-width="170">
+          <template #default="{ row }">
+            <span class="mono">{{ formatText(row.address) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" label="广播名" min-width="160">
+          <template #default="{ row }">{{ formatText(row.name) }}</template>
+        </el-table-column>
+        <el-table-column label="RSSI" width="90">
+          <template #default="{ row }">{{ row.rssi != null ? `${row.rssi} dBm` : '—' }}</template>
+        </el-table-column>
+        <el-table-column label="最近发现" min-width="170">
+          <template #default="{ row }">{{ formatDateTime(row.lastSeenAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="goConnect(row.deviceId)">去连接</el-button>
           </template>
         </el-table-column>
       </el-table>
-
-      <div class="toolbar" style="margin: 16px 0 0; justify-content: flex-end">
-        <el-pagination
-          v-model:current-page="state.query.pageNum"
-          v-model:page-size="state.query.pageSize"
-          :total="state.total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, prev, pager, next"
-          @current-change="loadPage"
-          @size-change="loadPage"
-        />
-      </div>
     </section>
 
-    <!-- 预设设备详情抽屉：展示 selectById 返回的设备主表 + UUID 子表 -->
-    <el-drawer v-model="detailVisible" title="预设设备详情" :size="drawerSize" destroy-on-close>
-      <div v-if="state.detailLoading" class="empty-hint">正在加载详情…</div>
-      <template v-else-if="state.detail">
-        <h3 class="panel-title">{{ state.detail.deviceName }}</h3>
-        <div class="kv-list">
-          <div class="kv-row">
-            <span class="kv-label">预设设备 ID</span>
-            <span class="kv-value">{{ state.detail.id }}</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-label">MAC 地址</span>
-            <span class="kv-value mono">{{ formatText(state.detail.deviceMac) }}</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-label">连接模式</span>
-            <span class="kv-value">{{ autoConnectLabel(state.detail.isAutoConnect) }}</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-label">描述</span>
-            <span class="kv-value">{{ formatText(state.detail.deviceDescription) }}</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-label">创建时间</span>
-            <span class="kv-value">{{ formatDateTime(state.detail.createTime) }}</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-label">更新时间</span>
-            <span class="kv-value">{{ formatDateTime(state.detail.updateTime) }}</span>
-          </div>
+    <!-- 实时事件流 -->
+    <section class="panel">
+      <h2 class="panel-title">实时事件</h2>
+      <div class="log-console">
+        <div v-for="event in agentState.events" :key="event.id" class="log-line is-in">
+          [{{ formatEventTime(event.sentAt) }}] {{ event.summary }}
         </div>
-
-        <h3 class="panel-title mt-lg">UUID 配置</h3>
-        <el-table
-          :data="state.detail.bleDeviceUuidList"
-          size="small"
-          empty-text="该预设设备尚未配置 UUID"
-        >
-          <el-table-column prop="uuidType" label="类型" width="120">
-            <template #default="{ row }">{{ uuidTypeLabel(row.uuidType) }}</template>
-          </el-table-column>
-          <el-table-column prop="uuid" label="UUID" min-width="180" />
-          <el-table-column prop="uuidDescription" label="说明" min-width="150">
-            <template #default="{ row }">{{ formatText(row.uuidDescription) }}</template>
-          </el-table-column>
-        </el-table>
-
-        <div class="toolbar mt-lg" style="justify-content: flex-end">
-          <el-button type="primary" @click="goManage(state.detail.id)">前往设备管理</el-button>
+        <div v-if="agentState.events.length === 0" class="empty-hint">
+          暂无事件，开始扫描或连接设备后此处会实时刷新
         </div>
-      </template>
-      <div v-else class="empty-hint">未找到该预设设备</div>
-    </el-drawer>
+      </div>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
-import { autoConnectLabel, uuidTypeLabel } from '@/constants/dictionaries'
-import { useDeviceStore } from '@/composables/useDeviceStore'
-import { useResponsive } from '@/composables/useResponsive'
+import { useAgentStore } from '@/composables/useAgentStore'
 import { formatDateTime, formatText } from '@/utils/format'
 
 const router = useRouter()
-const { state, loadPage, loadDetail, resetQuery } = useDeviceStore()
-const { isMobile } = useResponsive()
+const { state: agentState, onlineCount, connectedCount, loadAgents, ensureEventSubscription } =
+  useAgentStore()
 
-const detailVisible = ref(false)
-const drawerSize = computed(() => (isMobile.value ? '92%' : '46%'))
-
-/** 查询按钮始终回到第一页，避免停留在越界页码 */
-function handleSearch(): void {
-  state.query.pageNum = 1
-  void loadPage()
+/** 手动刷新：重新拉取会话并确保事件订阅 */
+async function refresh(): Promise<void> {
+  await loadAgents()
 }
 
-function handleReset(): void {
-  resetQuery()
-  void loadPage()
+/** 跳转到通信控制并预填蓝牙设备 ID，便于直接连接 */
+function goConnect(deviceId: string): void {
+  void router.push({ path: '/communication', query: { deviceId } })
 }
 
-async function openDetail(id: string): Promise<void> {
-  detailVisible.value = true
-  await loadDetail(id)
+/** 事件时间格式化（ISO-8601 → 本地可读） */
+function formatEventTime(iso: string): string {
+  if (!iso) return '—'
+  return formatDateTime(iso)
 }
 
-/** 跳转到设备管理并打开编辑弹窗；id 保持字符串，避免 Long 精度丢失 */
-function goManage(id: string): void {
-  detailVisible.value = false
-  void router.push({ path: '/management', query: { id } })
-}
-
-onMounted(loadPage)
+onMounted(() => {
+  // 订阅 /receive/events 实时接收蓝牙设备事件（幂等）
+  ensureEventSubscription()
+  void loadAgents()
+})
 </script>

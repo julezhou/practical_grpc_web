@@ -9,10 +9,10 @@
     </PageHeader>
 
     <el-alert
-      type="warning"
+      type="info"
       show-icon
       :closable="false"
-      title="Java 当前只实现 /receive/messages 回声；/receive/events 需要后端把 MQTT 蓝牙设备事件转发到 WebSocket 后才有数据。"
+      title="/receive/events 已由后端实时推送 Agent 上行事件（扫描/设备/命令回执）；/receive/messages 为文本回声。"
       class="mt-md"
     />
 

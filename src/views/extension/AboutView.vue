@@ -26,8 +26,9 @@
         <li>预设设备状态、请求日志与 WebSocket 连接均为模块级单例，跨页面共享且职责单一。</li>
         <li>
           名词约定：预设设备是台账配置（归属设备管理），蓝牙设备是 Agent
-          扫描发现的真实设备（归属通信控制）。
+          扫描发现的真实设备（归属「蓝牙设备」页与通信控制）。
         </li>
+        <li>通信链路已打通：Web → Java（protobuf over MQTT）→ Python Agent，事件经 /receive/events 实时回推。</li>
         <li>详细调用关系与数据交互见 docs/架构与数据交互.md。</li>
       </ul>
     </section>

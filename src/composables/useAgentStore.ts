@@ -1,0 +1,238 @@
+import { computed, reactive } from 'vue'
+import { agentInfoApi } from '@/api'
+import { useStomp } from './useStomp'
+import type { AgAgentVo, AgentEvent } from '@/types/agent'
+
+/**
+ * Agent 会话与蓝牙设备共享状态。
+ *
+ * 数据来源分两路，互为补充：
+ * 1. 拉取：/agent/info/selectList 返回 Agent 会话（含 connectedDevices / adapters 等快照）；
+ * 2. 推送：/receive/events 实时推送 device_discovered / device_connected / scan_started 等事件。
+ *
+ * 本模块把二者收敛为统一的「蓝牙设备」视图与「事件流」，供蓝牙设备页与工作台共用。
+ * 与 useDeviceStore（预设设备台账）严格区分：这里只关心 Agent 扫描发现的真实周边设备。
+ */
+
+/** 前端统一后的蓝牙设备条目（来自扫描发现事件或已连接设备快照） */
+export interface BlePeripheral {
+  /** 设备标识：Agent 范围内等于 BLE 地址 */
+  deviceId: string
+  /** MAC / 地址 */
+  address: string
+  /** 广播名（可能为空） */
+  name: string
+  /** 信号强度（可能为空） */
+  rssi: number | null
+  /** 是否已连接 */
+  connected: boolean
+  /** 最近发现时间（ISO-8601） */
+  lastSeenAt: string
+}
+
+/** 实时事件流条目（最近 N 条） */
+export interface EventEntry {
+  id: number
+  type: string
+  tenantId: string
+  agentId: string
+  sentAt: string
+  /** 事件负载摘要文本 */
+  summary: string
+  /** 原始负载 */
+  data: Record<string, unknown>
+}
+
+interface AgentState {
+  /** Agent 会话列表（含在线与离线） */
+  agents: AgAgentVo[]
+  /** 是否正在加载会话 */
+  loading: boolean
+  /** 错误信息 */
+  error: string
+  /** 按 deviceId 去重后的蓝牙设备视图 */
+  peripherals: BlePeripheral[]
+  /** 实时事件流（最近 100 条） */
+  events: EventEntry[]
+}
+
+const state = reactive<AgentState>({
+  agents: [],
+  loading: false,
+  error: '',
+  peripherals: [],
+  events: [],
+})
+
+/** 事件条目自增 ID */
+let nextEventId = 1
+
+/** 从事件负载里提取设备信息，构造 / 更新蓝牙设备视图 */
+function upsertPeripheral(data: Record<string, unknown>): void {
+  const deviceId = String(data.deviceId ?? data.address ?? '')
+  if (!deviceId) return
+
+  const existing = state.peripherals.find((item) => item.deviceId === deviceId)
+  const name = data.name != null ? String(data.name) : ''
+  const rssi = data.rssi != null ? Number(data.rssi) : null
+  const connected =
+    data.connected != null ? Boolean(data.connected) : existing?.connected ?? false
+
+  const entry: BlePeripheral = {
+    deviceId,
+    address: String(data.address ?? deviceId),
+    name: name || existing?.name || '',
+    rssi: rssi ?? existing?.rssi ?? null,
+    connected,
+    lastSeenAt: new Date().toISOString(),
+  }
+
+  const index = state.peripherals.findIndex((item) => item.deviceId === deviceId)
+  if (index >= 0) {
+    state.peripherals[index] = entry
+  } else {
+    state.peripherals.unshift(entry)
+  }
+}
+
+/** 事件类型 → 中文摘要 */
+function summarize(type: string, data: Record<string, unknown>): string {
+  switch (type) {
+    case 'device_discovered':
+      return `发现设备 ${String(data.address ?? data.deviceId ?? '')}`
+    case 'device_updated':
+      return `设备更新 ${String(data.address ?? data.deviceId ?? '')}`
+    case 'device_connected':
+      return `设备已连接 ${String(data.address ?? data.deviceId ?? '')}`
+    case 'device_disconnected':
+      return `设备已断开 ${String(data.address ?? data.deviceId ?? '')}`
+    case 'device_notification':
+      return `收到通知 ${String(data.serviceUuid ?? '')}/${String(data.characteristicUuid ?? '')}`
+    case 'scan_started':
+      return `扫描开始 ${String(data.scanId ?? '')}`
+    case 'scan_progress':
+      return `扫描进度 ${String(data.discoveredCount ?? '0')} 个设备`
+    case 'scan_completed':
+      return `扫描完成 ${String(data.discoveredCount ?? '0')} 个设备`
+    case 'scan_failed':
+      return `扫描失败`
+    case 'command_ack':
+      return `命令确认 ${String(data.commandId ?? '')}`
+    case 'command_result':
+      return `命令结果 ${String(data.commandId ?? '')}`
+    case 'agent_online':
+      return `Agent 上线`
+    case 'agent_offline':
+      return `Agent 下线`
+    case 'agent_status':
+      return `Agent 状态报告`
+    default:
+      return type
+  }
+}
+
+/** 处理一条 /receive/events 事件，更新设备视图与事件流 */
+function handleEvent(frame: { body: string }): void {
+  let event: AgentEvent
+  try {
+    event = JSON.parse(frame.body) as AgentEvent
+  } catch {
+    return
+  }
+  if (!event || typeof event.type !== 'string') return
+
+  // 设备相关事件同步维护设备视图
+  const type = event.type
+  if (
+    type === 'device_discovered' ||
+    type === 'device_updated' ||
+    type === 'device_connected' ||
+    type === 'device_disconnected'
+  ) {
+    upsertPeripheral(event.data)
+    // 连接 / 断开事件直接标记连接状态
+    if (type === 'device_connected') {
+      const id = String(event.data.deviceId ?? event.data.address ?? '')
+      const item = state.peripherals.find((p) => p.deviceId === id)
+      if (item) item.connected = true
+    } else if (type === 'device_disconnected') {
+      const id = String(event.data.deviceId ?? event.data.address ?? '')
+      const item = state.peripherals.find((p) => p.deviceId === id)
+      if (item) item.connected = false
+    }
+  }
+
+  state.events.unshift({
+    id: nextEventId++,
+    type,
+    tenantId: event.tenantId ?? '',
+    agentId: event.agentId ?? '',
+    sentAt: event.sentAt ?? '',
+    summary: summarize(type, event.data ?? {}),
+    data: event.data ?? {},
+  })
+  if (state.events.length > 100) {
+    state.events.splice(100)
+  }
+}
+
+/** 加载 Agent 会话列表，并把已连接设备并入设备视图 */
+async function loadAgents(): Promise<void> {
+  state.loading = true
+  state.error = ''
+  try {
+    state.agents = await agentInfoApi.selectList(false)
+    // 已连接设备快照并入设备视图（事件未到时也能看到连接状态）
+    for (const agent of state.agents) {
+      for (const device of agent.connectedDevices ?? []) {
+        const deviceId = String(device.deviceId ?? device.address ?? '')
+        if (!deviceId) continue
+        const existing = state.peripherals.find((p) => p.deviceId === deviceId)
+        if (existing) {
+          existing.connected = true
+        } else {
+          state.peripherals.unshift({
+            deviceId,
+            address: String(device.address ?? deviceId),
+            name: device.name != null ? String(device.name) : '',
+            rssi: device.rssi != null ? Number(device.rssi) : null,
+            connected: true,
+            lastSeenAt: new Date().toISOString(),
+          })
+        }
+      }
+    }
+  } catch (error) {
+    state.error = error instanceof Error ? error.message : 'Agent 会话加载失败'
+  } finally {
+    state.loading = false
+  }
+}
+
+/** 订阅 /receive/events 实时事件（模块级注册一次，幂等） */
+let subscribed = false
+function ensureEventSubscription(): void {
+  if (subscribed) return
+  subscribed = true
+  const { connect, subscribe } = useStomp()
+  subscribe('/receive/events', (frame) => {
+    handleEvent({ body: frame.body })
+  })
+  connect(['/receive/events'])
+}
+
+/** 在线 Agent 数量 */
+const onlineCount = computed(() => state.agents.filter((item) => item.online).length)
+/** 已连接蓝牙设备数量 */
+const connectedCount = computed(() => state.peripherals.filter((item) => item.connected).length)
+
+export function useAgentStore() {
+  return {
+    state,
+    onlineCount,
+    connectedCount,
+    loadAgents,
+    ensureEventSubscription,
+    handleEvent,
+  }
+}

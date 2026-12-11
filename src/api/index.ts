@@ -4,5 +4,5 @@
  */
 export { deviceApi } from './deviceApi'
 export { uuidApi } from './uuidApi'
-export { agentApi } from './agentApi'
+export { agentApi, agentInfoApi } from './agentApi'
 export { ApiError } from './http'

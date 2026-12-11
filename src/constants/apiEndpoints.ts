@@ -18,11 +18,16 @@ export interface EndpointDoc {
 
 /**
  * 所有接口以 Java 控制器源码为准。
- * 标记为“桩实现”的接口会返回成功，但后端暂未把请求下发到 MQTT。
+ *
+ * 通信链路已完整打通：
+ * - Agent 命令经 protobuf 下发 MQTT（AgentCommandService → AgentMqttGateway）；
+ * - Python Agent 执行后上行 CommandAck / CommandResult / ScanEvent / DeviceEvent；
+ * - Java AgentMessageService 分发、AgentEventPublisher 推送到 /receive/events。
  *
  * 名词约定：
  * - BleDeviceController / BleDeviceUuidController 操作的是“预设设备”（台账配置）；
- * - AgentCommandController / AgentDeviceController 操作的是“蓝牙设备”（扫描发现的真实设备）。
+ * - AgentCommandController / AgentDeviceController 操作的是“蓝牙设备”（扫描发现的真实设备）；
+ * - AgentInfoController 查询 Agent 会话与命令执行记录。
  */
 export const ENDPOINT_DOCS: EndpointDoc[] = [
   {
@@ -96,8 +101,8 @@ export const ENDPOINT_DOCS: EndpointDoc[] = [
     method: 'POST',
     path: '/agent/command/startScan',
     params: 'AgScanCommandBo JSON：durationSeconds、serviceUuids、namePrefix 等',
-    result: 'R<Void>',
-    note: '桩实现：当前仅记录日志，未转换为 MQTT 命令',
+    result: 'R<{commandId, scanId}>',
+    note: '已实现：转换为 StartScanCommand 经 MQTT 下发，返回 commandId 与 scanId',
   },
   {
     name: '停止扫描',
@@ -105,8 +110,8 @@ export const ENDPOINT_DOCS: EndpointDoc[] = [
     method: 'GET',
     path: '/agent/command/stopScan',
     params: 'scanId',
-    result: 'R<Void>',
-    note: '桩实现',
+    result: 'R<{commandId}>',
+    note: '已实现：下发 StopScanCommand，返回 commandId',
   },
   {
     name: '连接蓝牙设备',
@@ -114,8 +119,8 @@ export const ENDPOINT_DOCS: EndpointDoc[] = [
     method: 'POST',
     path: '/agent/device/connectDevice',
     params: 'AgConnectDeviceBo JSON：deviceId、timeoutMs、autoSubscribeNotifications',
-    result: 'R<Void>',
-    note: '桩实现',
+    result: 'R<{commandId}>',
+    note: '已实现：下发 ConnectDeviceCommand，返回 commandId',
   },
   {
     name: '断开蓝牙设备',
@@ -123,8 +128,8 @@ export const ENDPOINT_DOCS: EndpointDoc[] = [
     method: 'GET',
     path: '/agent/device/disconnectDevice',
     params: 'deviceId',
-    result: 'R<Void>',
-    note: '桩实现',
+    result: 'R<{commandId}>',
+    note: '已实现：下发 DisconnectDeviceCommand，返回 commandId',
   },
   {
     name: '读写特征值与通知',
@@ -132,8 +137,26 @@ export const ENDPOINT_DOCS: EndpointDoc[] = [
     method: 'POST',
     path: '/agent/command/{readCharacteristic|writeCharacteristic|enableNotification|disableNotification}',
     params: '对应 BO 的 JSON；写入 data 为字节数组',
-    result: 'R<Void>',
-    note: '桩实现：未下发到 Python Agent',
+    result: 'R<{commandId}>',
+    note: '已实现：转换为对应 protobuf 命令下发 MQTT，返回 commandId',
+  },
+  {
+    name: '查询 Agent 会话列表',
+    controller: 'AgentInfoController',
+    method: 'GET',
+    path: '/agent/info/selectList',
+    params: 'onlineOnly（可选，默认 false）',
+    result: 'R<List<AgAgentVo>>：含在线状态、connectedDevices、adapters 等',
+    note: '数据来自内存会话注册表，随 Python Agent 握手与心跳实时更新',
+  },
+  {
+    name: '查询命令执行记录',
+    controller: 'AgentInfoController',
+    method: 'GET',
+    path: '/agent/info/commandList',
+    params: 'limit（可选，默认 50，上限 200）',
+    result: 'R<List<AgCommandRecordVo>>：命令状态与时间线',
+    note: '命令跟踪器记录 commandId 对应的 ACK / 结果，可据此查询执行进度',
   },
   {
     name: 'STOMP 消息回声',
@@ -142,6 +165,16 @@ export const ENDPOINT_DOCS: EndpointDoc[] = [
     path: '/ws',
     params: 'SEND /send/messages；SUBSCRIBE /receive/messages',
     result: '字符串：服务器已收到: xxx',
-    note: '已实现回声；蓝牙设备事件尚未转发到 /receive/events',
+    note: '已实现回声；蓝牙设备事件由 AgentEventPublisher 推送 /receive/events',
+  },
+  {
+    name: 'STOMP 事件推送',
+    controller: 'AgentEventPublisher',
+    method: 'WS',
+    path: '/receive/events',
+    params: 'SUBSCRIBE /receive/events',
+    result:
+      'JSON 事件：device_discovered / device_connected / scan_* / command_ack / command_result 等',
+    note: '已实现：Agent 上行消息（命令回执、扫描/设备事件）实时转发到 Web 端',
   },
 ]

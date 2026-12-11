@@ -2,18 +2,18 @@
   <div>
     <PageHeader
       title="通信控制"
-      description="向 Java 网关提交蓝牙命令，并通过 STOMP 查看消息回声。"
+      description="向 Java 网关提交蓝牙命令（经 MQTT 下发 Python Agent），并实时查看执行事件。"
     >
       <template #actions>
-        <el-tag type="warning" effect="plain" size="small">Agent 命令当前为桩实现</el-tag>
+        <el-tag type="success" effect="plain" size="small">命令链路已打通</el-tag>
       </template>
     </PageHeader>
 
     <el-alert
-      type="warning"
+      type="info"
       show-icon
       :closable="false"
-      title="Java 控制器目前只记录日志并返回成功，尚未把命令转换为 protobuf 经 MQTT 下发给 Python Agent。"
+      title="命令经 AgentCommandService 转换为 protobuf 下发 MQTT，返回 commandId（扫描另含 scanId）；执行进度与结果经 /receive/events 实时回推。"
       class="mt-md"
     />
 
@@ -33,7 +33,7 @@
           @change="handleDeviceChange"
         >
           <el-option
-            v-for="device in state.allItems"
+            v-for="device in deviceState.allItems"
             :key="device.id"
             :label="`${device.deviceName}（${device.deviceMac || '无 MAC'}）`"
             :value="device.id"
@@ -68,8 +68,8 @@
             <el-form-item label="允许重复发现事件">
               <el-switch v-model="scanForm.allowDuplicates" />
             </el-form-item>
-            <el-form-item label="本地扫描 ID">
-              <el-input v-model="scanForm.scanId" readonly />
+            <el-form-item label="当前扫描 ID">
+              <el-input v-model="scanForm.scanId" readonly placeholder="开始扫描后由后端返回" />
             </el-form-item>
           </div>
           <div class="toolbar" style="justify-content: flex-end; margin-bottom: 0">
@@ -138,7 +138,8 @@
         <!-- STOMP 消息通道 -->
         <el-tab-pane label="消息通道">
           <p class="page-desc">
-            后端端点 /ws；发送 /send/messages，订阅 /receive/messages，服务端会把消息原样回声。
+            后端端点 /ws；发送 /send/messages，订阅 /receive/messages（回声）。
+            蓝牙设备事件由后端推送到 /receive/events，本页已自动订阅。
           </p>
           <div class="toolbar mt-md">
             <span class="status-dot" :class="statusClass" />
@@ -168,23 +169,40 @@
         </el-tab-pane>
       </el-tabs>
     </section>
+
+    <!-- 实时事件流：来自 /receive/events 的命令与蓝牙事件 -->
+    <section class="panel">
+      <h3 class="panel-title">实时事件</h3>
+      <div class="log-console">
+        <div v-for="event in agentState.events" :key="event.id" class="log-line is-in">
+          [{{ event.sentAt }}] {{ event.summary }}
+        </div>
+        <div v-if="agentState.events.length === 0" class="empty-hint">
+          暂无事件，命令下发后执行进度会在此实时展示
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { ApiError, agentApi } from '@/api'
 import appConfig from '@/config'
+import { useAgentStore } from '@/composables/useAgentStore'
 import { useDeviceStore } from '@/composables/useDeviceStore'
 import { useStomp } from '@/composables/useStomp'
 import { hexToBytes } from '@/utils/hex'
 
-const { state, loadAll, loadDetail } = useDeviceStore()
+const route = useRoute()
+const { state: deviceState, loadAll, loadDetail } = useDeviceStore()
 const { state: stompState, connect, disconnect, send } = useStomp()
+const { state: agentState, ensureEventSubscription } = useAgentStore()
 
-const selectedDeviceId = ref<number | null>(null)
+const selectedDeviceId = ref<string | null>(null)
 const submitting = ref(false)
 const messageText = ref('')
 
@@ -228,12 +246,12 @@ const statusClass = computed(() => ({
   'is-error': stompState.status === 'error',
 }))
 
-/** 统一命令执行包装：把成功提示、异常提示与提交中状态收敛到一处 */
-async function execute(action: () => Promise<string>): Promise<void> {
+/** 统一命令执行包装：把成功提示（携带 commandId）、异常提示与提交中状态收敛到一处 */
+async function execute(action: () => Promise<{ commandId: string }>): Promise<void> {
   submitting.value = true
   try {
-    const message = await action()
-    ElMessage.success(`${message}（后端当前为桩实现）`)
+    const { commandId } = await action()
+    ElMessage.success(`命令已下发，command_id=${commandId}`)
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '命令提交失败')
   } finally {
@@ -253,7 +271,7 @@ function requireDeviceId(): boolean {
 async function handleDeviceChange(id: string | null): Promise<void> {
   if (!id) return
 
-  const device = state.allItems.find((item) => item.id === id)
+  const device = deviceState.allItems.find((item) => item.id === id)
   if (device) command.deviceId = device.deviceMac || device.id
 
   const detail = await loadDetail(id)
@@ -265,32 +283,38 @@ async function handleDeviceChange(id: string | null): Promise<void> {
   if (characteristic) gattForm.characteristicUuid = characteristic.uuid
 }
 
-function handleStartScan(): void {
-  // 本地生成扫描 ID：Java startScan 接口没有返回 scanId，但 stopScan 需要它
-  scanForm.scanId = `scan-${Date.now()}`
+async function handleStartScan(): Promise<void> {
   const serviceUuids = scanForm.serviceText
     .split(/[,，\s]+/)
     .map((item) => item.trim())
     .filter(Boolean)
 
-  void execute(() =>
-    agentApi.startScan({
+  submitting.value = true
+  try {
+    // 后端返回真实 scanId（由 Java 生成，与扫描事件关联），不再是本地伪造
+    const result = await agentApi.startScan({
       state: 'scanning',
       durationSeconds: scanForm.durationSeconds,
       serviceUuids,
       namePrefix: scanForm.namePrefix,
       allowDuplicates: scanForm.allowDuplicates,
       adapterId: scanForm.adapterId,
-    }),
-  )
+    })
+    scanForm.scanId = result.scanId
+    ElMessage.success(`扫描已下发，command_id=${result.commandId} scan_id=${result.scanId}`)
+  } catch (error) {
+    ElMessage.error(error instanceof ApiError ? error.message : '扫描命令提交失败')
+  } finally {
+    submitting.value = false
+  }
 }
 
-function handleStopScan(): void {
+async function handleStopScan(): Promise<void> {
   if (!scanForm.scanId) {
-    ElMessage.warning('请先开始扫描以生成扫描 ID')
+    ElMessage.warning('请先开始扫描以获取扫描 ID')
     return
   }
-  void execute(() => agentApi.stopScan(scanForm.scanId))
+  await execute(() => agentApi.stopScan(scanForm.scanId))
 }
 
 function handleConnect(): void {
@@ -362,7 +386,7 @@ function handleNotify(enable: boolean): void {
 }
 
 function handleConnectWs(): void {
-  connect([appConfig.wsTopic])
+  connect([appConfig.wsTopic, '/receive/events'])
 }
 
 function handleSendWs(): void {
@@ -372,5 +396,16 @@ function handleSendWs(): void {
   }
 }
 
-onMounted(loadAll)
+onMounted(async () => {
+  await loadAll()
+  // 订阅 /receive/events 实时展示命令与蓝牙事件（幂等）
+  ensureEventSubscription()
+
+  // 从“蓝牙设备”页跳转过来时带 deviceId，自动回填目标设备
+  const rawId = route.query.deviceId
+  const routeDeviceId = Array.isArray(rawId) ? rawId[0] : rawId
+  if (routeDeviceId) {
+    command.deviceId = String(routeDeviceId)
+  }
+})
 </script>

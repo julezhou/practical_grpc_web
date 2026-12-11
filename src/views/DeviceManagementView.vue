@@ -171,7 +171,7 @@ async function handleDelete(id: string): Promise<void> {
 onMounted(async () => {
   await loadPage()
 
-  // 设备中心点击“管理”跳转过来时带 id，自动打开编辑弹窗。
+  // 蓝牙设备页点击“管理”跳转过来时带 id，自动打开编辑弹窗。
   // 注意：id 是雪花 Long 的字符串，禁止 Number() 转换，否则会丢精度。
   const rawId = route.query.id
   const routeId = Array.isArray(rawId) ? rawId[0] : rawId
