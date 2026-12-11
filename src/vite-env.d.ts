@@ -1,9 +1,18 @@
 /// <reference types="vite/client" />
 
-// 让编辑器在 project references 模式下也能解析 .vue 模块，
-// 避免出现 “Cannot find module '@/views/xxx.vue'” 的误报。
-declare module '*.vue' {
-  import type { DefineComponent } from 'vue'
-  const component: DefineComponent<object, object, unknown>
-  export default component
+/** Vite 环境变量类型声明：避免 import.meta.env 任意属性都为 any */
+interface ImportMetaEnv {
+  readonly VITE_APP_TITLE?: string
+  readonly VITE_APP_ENV?: string
+  readonly VITE_API_BASE_URL?: string
+  readonly VITE_API_TIMEOUT?: string
+  readonly VITE_PROXY_TARGET?: string
+  readonly VITE_WS_URL?: string
+  readonly VITE_WS_TOPIC?: string
+  readonly VITE_WS_SEND_PREFIX?: string
+  readonly VITE_PORT?: string
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv
 }

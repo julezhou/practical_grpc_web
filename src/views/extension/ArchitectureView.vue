@@ -1,78 +1,79 @@
-<!-- 架构设计 -->
 <template>
-  <section class="page-heading">
-    <div>
-      <h1>架构设计</h1>
-      <p>网页不直接连接后端服务，而是通过网关统一访问蓝牙代理能力。</p>
-    </div>
-  </section>
+  <div>
+    <PageHeader title="架构设计" description="重构后的前端分层、系统调用链与消息契约。" />
 
-  <ExtensionSwitcher />
-
-  <section class="arch-grid">
-    <el-card>
-      <template #header><strong>调用链</strong></template>
+    <section class="panel">
+      <h3 class="panel-title">前端分层</h3>
       <el-timeline>
-        <el-timeline-item type="primary" timestamp="浏览器">
-          页面发起数据请求，并建立实时通道连接。
-        </el-timeline-item>
-        <el-timeline-item type="success" timestamp="业务网关">
-          网关接收请求并转发给后端服务，把数据转换为页面可识别的格式。
-        </el-timeline-item>
-        <el-timeline-item type="warning" timestamp="蓝牙代理服务">
-          代理服务接收请求，通过蓝牙运行时在独立线程中操作蓝牙设备。
-        </el-timeline-item>
-        <el-timeline-item type="danger" timestamp="蓝牙设备">
-          设备完成扫描、连接、读写与通知订阅，并上报蓝牙事件。
+        <el-timeline-item
+          v-for="layer in layers"
+          :key="layer.name"
+          :timestamp="layer.role"
+          placement="top"
+        >
+          <strong>{{ layer.name }}</strong>
+          <p class="page-desc">{{ layer.detail }}</p>
         </el-timeline-item>
       </el-timeline>
-    </el-card>
+    </section>
 
-    <el-card>
-      <template #header><strong>前端模块</strong></template>
-      <el-descriptions :column="1" border size="small">
-        <el-descriptions-item label="接口封装层">
-          统一封装网关请求与数据格式归一化
-        </el-descriptions-item>
-        <el-descriptions-item label="演示数据层">后端不可用时提供演示数据</el-descriptions-item>
-        <el-descriptions-item label="事件通道层">负责实时连接、订阅与断线重连</el-descriptions-item>
-        <el-descriptions-item label="状态共享层">
-          跨页面共享设备、健康状态、事件与日志
-        </el-descriptions-item>
-      </el-descriptions>
-    </el-card>
-  </section>
+    <section class="panel">
+      <h3 class="panel-title">系统调用链</h3>
+      <el-steps :active="4" align-center finish-status="success">
+        <el-step title="Web" description="Vue 页面提交表单" />
+        <el-step title="Java 网关" description="REST 校验与业务处理" />
+        <el-step title="MQTT" description="Agent 上行/下行主题" />
+        <el-step title="Python Agent" description="BLE 扫描与 GATT 操作" />
+        <el-step title="事件回传" description="蓝牙设备事件上行（待转发）" />
+      </el-steps>
+      <p class="page-desc mt-lg">
+        目前预设设备台账的查询/修改链路已经打通；Agent 命令链路在 Java
+        侧仍是桩实现；蓝牙设备事件已被 MQTT 订阅者接收并打印日志，但尚未推送到 WebSocket。
+      </p>
+    </section>
 
-  <el-card class="panel">
-    <template #header><strong>数据流向</strong></template>
-    <p class="flow-text">
-      页面发起操作后，请求经由网关转发至代理服务；代理服务通过蓝牙适配器与设备交互，
-      再把结果与事件沿原路返回，最终在页面统一展示为中文状态与日志。
-    </p>
-  </el-card>
+    <section class="panel">
+      <h3 class="panel-title">MQTT 主题契约</h3>
+      <pre class="code-block">{{ topicContract }}</pre>
+    </section>
+  </div>
 </template>
+
 <script setup lang="ts">
-import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
+import PageHeader from '@/components/PageHeader.vue'
+
+const layers = [
+  {
+    name: 'views / layouts',
+    role: '展示层',
+    detail: '只负责页面结构与用户交互，不直接调用 fetch，也不拼接口地址。',
+  },
+  {
+    name: 'composables',
+    role: '状态层',
+    detail: '以模块级单例共享预设设备列表与 WebSocket 连接，编排 API 调用和状态更新。',
+  },
+  {
+    name: 'api',
+    role: '接口层',
+    detail: '集中处理 URL 拼接、查询参数序列化、R/PageVo 解包与请求日志。',
+  },
+  {
+    name: 'types / constants / utils',
+    role: '契约层',
+    detail: '定义字段类型、导航配置、中文字典和 HEX 等纯函数，不依赖 Vue 组件。',
+  },
+]
+
+const topicContract = `Agent -> Java   agent/{tenant_id}/{agent_id}/up
+Java  -> Agent  agent/{tenant_id}/{agent_id}/down
+
+Java 订阅：agent/+/+/up
+消息体：agent.proto 中的 AgentMessage（protobuf 二进制）
+
+STOMP：
+  连接端点  /ws
+  发送目标  /send/messages
+  订阅主题  /receive/messages（已实现回声）
+  事件主题  /receive/events（尚未转发蓝牙设备事件）`
 </script>
-<style scoped>
-.arch-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.panel {
-  margin-bottom: 16px;
-}
-.flow-text {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 13px;
-  line-height: 1.8;
-}
-@media (max-width: 1023px) {
-  .arch-grid {
-    grid-template-columns: 1fr;
-  }
-}
-</style>

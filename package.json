@@ -1,15 +1,18 @@
 {
-  "name": "practical_grpc_web",
-  "version": "1.0.0",
+  "name": "practical-grpc-web",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
+  "description": "蓝牙代理控制台前端：Vue 3 + TypeScript + Element Plus",
   "scripts": {
     "dev": "vite --mode development",
     "prod": "vite --mode production",
     "build": "vue-tsc -b && vite build --mode production",
     "preview": "vite preview",
-    "format": "prettier --write \"src/**/*.{vue,js,ts,jsx,tsx,json,css,scss,md}\"",
-    "format:check": "prettier --check \"src/**/*.{vue,js,ts,jsx,tsx,json,css,scss,md}\""
+    "typecheck": "vue-tsc -b --pretty false",
+    "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.{vue,ts,css,json,md}\" \"docs/**/*.md\"",
+    "format:check": "prettier --check \"src/**/*.{vue,ts,css,json,md}\" \"docs/**/*.md\""
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

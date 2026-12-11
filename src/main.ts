@@ -1,79 +1,18 @@
 import { createApp } from 'vue'
-import {
-  ElAlert,
-  ElAvatar,
-  ElButton,
-  ElCard,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDialog,
-  ElEmpty,
-  ElForm,
-  ElFormItem,
-  ElIcon,
-  ElInput,
-  ElInputNumber,
-  ElMenu,
-  ElMenuItem,
-  ElOption,
-  ElRadioButton,
-  ElRadioGroup,
-  ElSelect,
-  ElSubMenu,
-  ElSwitch,
-  ElTabPane,
-  ElTable,
-  ElTableColumn,
-  ElTabs,
-  ElTag,
-  ElTimeline,
-  ElTimelineItem,
-  ElTooltip,
-} from 'element-plus'
-import 'element-plus/dist/index.css'
-
 import App from './App.vue'
 import router from './router'
+import { registerElementPlus } from './plugins/elementPlus'
+
+// 样式按“重置 -> 变量 -> 全局布局”的顺序引入，后者可覆盖前者
 import './styles/reset.css'
 import './styles/variables.css'
-import './styles/responsive.css'
-import './styles/common.css'
-import './styles/element-plus.css'
-
-// 按需注册组件：避免整包引入带来的大 chunk 与首屏长任务
-const components = [
-  ElAlert,
-  ElAvatar,
-  ElButton,
-  ElCard,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDialog,
-  ElEmpty,
-  ElForm,
-  ElFormItem,
-  ElIcon,
-  ElInput,
-  ElInputNumber,
-  ElMenu,
-  ElMenuItem,
-  ElOption,
-  ElRadioButton,
-  ElRadioGroup,
-  ElSelect,
-  ElSubMenu,
-  ElSwitch,
-  ElTabPane,
-  ElTable,
-  ElTableColumn,
-  ElTabs,
-  ElTag,
-  ElTimeline,
-  ElTimelineItem,
-  ElTooltip,
-]
+import './styles/index.css'
 
 const app = createApp(App)
+
+// UI 组件与图标集中注册，页面模板无需重复 import
+registerElementPlus(app)
+
+// 路由必须在挂载前注册，否则首屏 <router-view> 无法解析
 app.use(router)
-components.forEach((component) => app.use(component))
 app.mount('#app')

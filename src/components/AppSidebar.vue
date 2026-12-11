@@ -1,56 +1,35 @@
-<script setup lang="ts">
-import {
-  Connection,
-  Cpu,
-  DataLine,
-  Document,
-  House,
-  Operation,
-  Setting,
-} from '@element-plus/icons-vue'
-</script>
-
 <template>
+  <!-- PC 端一级导航：只渲染固定的 5 个入口 -->
   <aside class="app-sidebar">
     <div class="sidebar-brand">
-      <el-icon><Cpu /></el-icon>
+      <el-icon><Connection /></el-icon>
       <span>蓝牙代理控制台</span>
     </div>
-    <el-menu :default-active="$route.path" :default-openeds="['extensions']" router>
-      <el-menu-item index="/">
-        <el-icon><House /></el-icon>
-        <span>工作台</span>
-      </el-menu-item>
-      <el-menu-item index="/devices">
-        <el-icon><Connection /></el-icon>
-        <span>设备中心</span>
-      </el-menu-item>
-      <el-menu-item index="/communication">
-        <el-icon><Operation /></el-icon>
-        <span>通信控制</span>
-      </el-menu-item>
-      <el-sub-menu index="extensions">
-        <template #title>
-          <el-icon><Setting /></el-icon>
-          <span>拓展功能</span>
-        </template>
-        <el-menu-item index="/extensions">
-          <el-icon><DataLine /></el-icon>
-          <span>功能总览</span>
-        </el-menu-item>
-        <el-menu-item index="/extensions/architecture">
-          <el-icon><Document /></el-icon>
-          <span>架构设计</span>
-        </el-menu-item>
-        <el-menu-item index="/extensions/api">
-          <el-icon><Connection /></el-icon>
-          <span>接口映射</span>
-        </el-menu-item>
-        <el-menu-item index="/extensions/events">
-          <el-icon><DataLine /></el-icon>
-          <span>事件日志</span>
-        </el-menu-item>
-      </el-sub-menu>
-    </el-menu>
+
+    <nav class="sidebar-nav">
+      <RouterLink
+        v-for="item in PRIMARY_NAV"
+        :key="item.key"
+        :to="item.path"
+        class="sidebar-item"
+        :class="{ 'is-active': item.key === navKey }"
+      >
+        <el-icon><component :is="item.icon" /></el-icon>
+        <span>{{ item.title }}</span>
+      </RouterLink>
+    </nav>
+
+    <div class="sidebar-footer">
+      Web → Java → MQTT → Python Agent
+      <br />
+      当前版本 v2.0
+    </div>
   </aside>
 </template>
+
+<script setup lang="ts">
+import { PRIMARY_NAV } from '@/constants/navigation'
+
+/** 由布局层传入当前高亮的一级导航 key */
+defineProps<{ navKey: string }>()
+</script>

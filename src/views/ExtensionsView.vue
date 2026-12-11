@@ -1,99 +1,37 @@
-<!-- 拓展功能 -->
 <template>
-  <section class="page-heading">
-    <div>
-      <h1>拓展功能</h1>
-      <p>集中查看系统架构与接口约定，选择下方卡片进入对应功能，也可通过标签页切换。</p>
+  <div>
+    <PageHeader
+      title="拓展功能"
+      description="所有非一级功能都收纳在此，以九宫格形式呈现，PC 与手机端共用。"
+    />
+
+    <el-alert
+      type="info"
+      show-icon
+      :closable="false"
+      title="一级导航固定为 5 项；新增工具时请优先放到这里，避免破坏信息架构。"
+      class="mt-md"
+    />
+
+    <!-- 九宫格：布局由 CSS grid 控制，配置来自 navigation.ts -->
+    <div class="extension-grid mt-lg">
+      <RouterLink
+        v-for="item in EXTENSION_NAV"
+        :key="item.key"
+        :to="item.path"
+        class="extension-card"
+      >
+        <span class="extension-icon">
+          <el-icon><component :is="item.icon" /></el-icon>
+        </span>
+        <span class="extension-title">{{ item.title }}</span>
+        <span class="extension-desc">{{ item.description }}</span>
+      </RouterLink>
     </div>
-  </section>
-
-  <ExtensionSwitcher />
-
-  <section class="extension-grid">
-    <el-card
-      v-for="item in items"
-      :key="item.path"
-      class="extension-card"
-      shadow="hover"
-      @click="router.push(item.path)"
-    >
-      <div class="extension-icon">
-        <el-icon :size="26"><component :is="item.icon" /></el-icon>
-      </div>
-      <div class="extension-body">
-        <strong>{{ item.title }}</strong>
-        <p>{{ item.description }}</p>
-        <el-button link type="primary">进入功能 →</el-button>
-      </div>
-    </el-card>
-  </section>
-
-  <el-card class="tip-card">
-    <template #header><strong>使用说明</strong></template>
-    <p>手机端底部导航只展示一级菜单，进入“拓展功能”后可直接切换各个子功能。</p>
-  </el-card>
+  </div>
 </template>
+
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
-import { Document, Setting } from '@element-plus/icons-vue'
-import ExtensionSwitcher from '@/components/ExtensionSwitcher.vue'
-
-const router = useRouter()
-
-const items = [
-  {
-    path: '/extensions/architecture',
-    title: '架构设计',
-    icon: Setting,
-    description: '查看网页、网关、代理服务与蓝牙设备之间的调用关系。',
-  },
-  {
-    path: '/extensions/api',
-    title: '接口映射',
-    icon: Document,
-    description: '查看网关接口路径、请求方式与实时事件主题约定。',
-  },
-  {
-    path: '/extensions/events',
-    title: '事件日志',
-    icon: Document,
-    description: '查看系统生成的实时事件日志。',
-  },
-]
+import PageHeader from '@/components/PageHeader.vue'
+import { EXTENSION_NAV } from '@/constants/navigation'
 </script>
-<style scoped>
-.extension-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.extension-card {
-  cursor: pointer;
-}
-.extension-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 12px;
-  border-radius: 12px;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-}
-.extension-body strong {
-  font-size: 16px;
-}
-.extension-body p {
-  margin: 8px 0 12px;
-  color: var(--color-muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-.tip-card p {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 13px;
-}
-</style>

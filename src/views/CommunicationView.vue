@@ -1,257 +1,376 @@
-<!-- 通信控制 -->
 <template>
-  <section class="page-heading">
-    <div>
-      <h1>通信控制</h1>
-      <p>向已连接设备写入特征数据，并订阅通知实时查看上报内容。</p>
-    </div>
-    <el-tag :type="selectedDevice ? 'success' : 'info'" effect="plain">
-      {{ selectedDevice ? selectedDevice.name || selectedDevice.address : '未选择设备' }}
-    </el-tag>
-  </section>
-
-  <el-alert
-    v-if="!selectedDevice"
-    title="尚未选择设备"
-    description="请先到设备中心扫描并连接设备，然后选择一台设备作为通信目标。"
-    type="info"
-    show-icon
-    :closable="false"
-  />
-
-  <section class="communication-grid">
-    <el-card>
-      <template #header><strong>写入特征值</strong></template>
-      <el-form label-position="top" :disabled="!selectedDevice">
-        <el-form-item label="目标设备">
-          <el-input :model-value="selectedDevice?.address ?? ''" readonly />
-        </el-form-item>
-        <el-form-item label="特征值标识">
-          <el-input
-            v-model="characteristicUuid"
-            placeholder="例如 00002a19-0000-1000-8000-00805f9b34fb"
-          />
-        </el-form-item>
-        <el-form-item label="数据（十六进制）">
-          <el-input
-            v-model="dataHex"
-            type="textarea"
-            :rows="4"
-            spellcheck="false"
-            placeholder="例如 AA 01 00 00"
-          />
-        </el-form-item>
-        <div class="form-foot">
-          <span>{{ byteLength }} 字节</span>
-          <el-switch v-model="response" active-text="等待响应" />
-        </div>
-        <el-form-item>
-          <el-button type="primary" :loading="state.busy" @click="handleWrite">发送数据</el-button>
-          <el-button @click="dataHex = ''">清空</el-button>
-        </el-form-item>
-      </el-form>
-
-      <div class="quick-commands">
-        <strong>常用指令</strong>
-        <div class="quick-buttons">
-          <el-button size="small" @click="applyQuickCommand('AA 01 00 00')">读取版本</el-button>
-          <el-button size="small" @click="applyQuickCommand('AA 02 01 00')">开启通知</el-button>
-          <el-button size="small" @click="applyQuickCommand('AA 02 00 00')">关闭通知</el-button>
-        </div>
-      </div>
-    </el-card>
-
-    <el-card>
-      <template #header>
-        <div class="card-header">
-          <strong>通知订阅</strong>
-          <el-tag size="small" :type="state.streamMode === 'live' ? 'success' : 'warning'">
-            事件通道：{{ streamModeLabel(state.streamMode) }}
-          </el-tag>
-        </div>
+  <div>
+    <PageHeader
+      title="通信控制"
+      description="向 Java 网关提交蓝牙命令，并通过 STOMP 查看消息回声。"
+    >
+      <template #actions>
+        <el-tag type="warning" effect="plain" size="small">Agent 命令当前为桩实现</el-tag>
       </template>
-      <el-alert
-        title="通知通过事件通道上报"
-        description="订阅后，设备通知会转换为通知事件推送到网页。"
-        type="info"
-        :closable="false"
-      />
-      <div class="subscribe-actions">
-        <el-button type="primary" :loading="state.busy" @click="handleSubscribe">
-          订阅特征
-        </el-button>
-        <el-button :loading="state.busy" @click="handleUnsubscribe">取消订阅</el-button>
+    </PageHeader>
+
+    <el-alert
+      type="warning"
+      show-icon
+      :closable="false"
+      title="Java 控制器目前只记录日志并返回成功，尚未把命令转换为 protobuf 经 MQTT 下发给 Python Agent。"
+      class="mt-md"
+    />
+
+    <!--
+      目标蓝牙设备：指 Agent 扫描发现的真实周边设备，deviceId 为它的 MAC/标识。
+      下拉框仅把预设设备台账当作“地址簿”使用，用于快速填入 deviceId 与常用 UUID。
+    -->
+    <section class="panel">
+      <h3 class="panel-title">目标蓝牙设备</h3>
+      <div class="toolbar" style="margin-bottom: 0">
+        <el-select
+          v-model="selectedDeviceId"
+          filterable
+          clearable
+          placeholder="选择预设设备自动填充蓝牙设备标识与常用 UUID"
+          style="width: 320px"
+          @change="handleDeviceChange"
+        >
+          <el-option
+            v-for="device in state.allItems"
+            :key="device.id"
+            :label="`${device.deviceName}（${device.deviceMac || '无 MAC'}）`"
+            :value="device.id"
+          />
+        </el-select>
+        <span class="page-desc">当前 deviceId：</span>
+        <el-input
+          v-model="command.deviceId"
+          placeholder="蓝牙设备 MAC 或 Agent 设备 ID"
+          style="width: 260px"
+        />
       </div>
-      <div class="monitor-head">
-        <strong>数据监听</strong>
-        <el-radio-group v-model="monitorMode" size="small">
-          <el-radio-button value="HEX">十六进制</el-radio-button>
-          <el-radio-button value="ASCII">文本字符</el-radio-button>
-        </el-radio-group>
-      </div>
-      <div v-if="monitorRows.length === 0" class="empty-hint">
-        暂无数据，发送指令或订阅通知后显示。
-      </div>
-      <div v-else class="monitor-list">
-        <div v-for="event in monitorRows.slice(0, 20)" :key="event.id" class="monitor-row">
-          <el-tag size="small" effect="plain">{{ eventTypeLabel(event.eventType) }}</el-tag>
-          <code>{{ displayData(event.dataHex) }}</code>
-          <time>{{ formatTime(event.timestamp) }}</time>
-        </div>
-      </div>
-    </el-card>
-  </section>
+    </section>
+
+    <section class="panel">
+      <el-tabs>
+        <!-- 扫描控制 -->
+        <el-tab-pane label="扫描控制">
+          <div class="form-grid">
+            <el-form-item label="扫描时长（秒，0 为默认）">
+              <el-input-number v-model="scanForm.durationSeconds" :min="0" style="width: 100%" />
+            </el-form-item>
+            <el-form-item label="服务 UUID（多个用逗号分隔）">
+              <el-input v-model="scanForm.serviceText" placeholder="例如 180F,180A" />
+            </el-form-item>
+            <el-form-item label="名称前缀过滤">
+              <el-input v-model="scanForm.namePrefix" placeholder="可选" />
+            </el-form-item>
+            <el-form-item label="蓝牙适配器">
+              <el-input v-model="scanForm.adapterId" placeholder="可选" />
+            </el-form-item>
+            <el-form-item label="允许重复发现事件">
+              <el-switch v-model="scanForm.allowDuplicates" />
+            </el-form-item>
+            <el-form-item label="本地扫描 ID">
+              <el-input v-model="scanForm.scanId" readonly />
+            </el-form-item>
+          </div>
+          <div class="toolbar" style="justify-content: flex-end; margin-bottom: 0">
+            <el-button :loading="submitting" @click="handleStopScan">停止扫描</el-button>
+            <el-button type="primary" :loading="submitting" @click="handleStartScan">
+              开始扫描
+            </el-button>
+          </div>
+        </el-tab-pane>
+
+        <!-- 连接管理 -->
+        <el-tab-pane label="连接管理">
+          <div class="form-grid">
+            <el-form-item label="连接超时（毫秒）">
+              <el-input-number
+                v-model="connectForm.timeoutMs"
+                :min="1000"
+                :step="1000"
+                style="width: 100%"
+              />
+            </el-form-item>
+            <el-form-item label="连接后自动订阅通知">
+              <el-switch v-model="connectForm.autoSubscribeNotifications" />
+            </el-form-item>
+          </div>
+          <div class="toolbar" style="justify-content: flex-end; margin-bottom: 0">
+            <el-button :loading="submitting" @click="handleDisconnect">断开蓝牙设备</el-button>
+            <el-button type="primary" :loading="submitting" @click="handleConnect">
+              连接蓝牙设备
+            </el-button>
+          </div>
+        </el-tab-pane>
+
+        <!-- GATT 特征值操作 -->
+        <el-tab-pane label="特征值">
+          <div class="form-grid">
+            <el-form-item label="服务 UUID">
+              <el-input v-model="gattForm.serviceId" placeholder="Service UUID" />
+            </el-form-item>
+            <el-form-item label="特征值 UUID">
+              <el-input v-model="gattForm.characteristicUuid" placeholder="Characteristic UUID" />
+            </el-form-item>
+            <el-form-item label="操作超时（毫秒）">
+              <el-input-number
+                v-model="gattForm.timeoutMs"
+                :min="1000"
+                :step="1000"
+                style="width: 100%"
+              />
+            </el-form-item>
+            <el-form-item label="Write With Response">
+              <el-switch v-model="gattForm.withResponse" />
+            </el-form-item>
+            <el-form-item label="写入数据（HEX）" style="grid-column: 1 / -1">
+              <el-input v-model="gattForm.writeHex" placeholder="例如 01 A3 FF" />
+            </el-form-item>
+          </div>
+          <div class="toolbar" style="justify-content: flex-end; margin-bottom: 0">
+            <el-button :loading="submitting" @click="handleNotify(false)">关闭通知</el-button>
+            <el-button :loading="submitting" @click="handleNotify(true)">开启通知</el-button>
+            <el-button :loading="submitting" @click="handleRead">读取</el-button>
+            <el-button type="primary" :loading="submitting" @click="handleWrite">写入</el-button>
+          </div>
+        </el-tab-pane>
+
+        <!-- STOMP 消息通道 -->
+        <el-tab-pane label="消息通道">
+          <p class="page-desc">
+            后端端点 /ws；发送 /send/messages，订阅 /receive/messages，服务端会把消息原样回声。
+          </p>
+          <div class="toolbar mt-md">
+            <span class="status-dot" :class="statusClass" />
+            <span class="page-desc">{{ statusText }}</span>
+            <el-button v-if="stompState.status !== 'connected'" @click="handleConnectWs">
+              连接
+            </el-button>
+            <el-button v-else @click="disconnect">断开</el-button>
+          </div>
+          <div class="toolbar">
+            <el-input v-model="messageText" placeholder="输入要发送的文本" style="width: 320px" />
+            <el-button type="primary" @click="handleSendWs">发送</el-button>
+          </div>
+          <div class="log-console">
+            <div
+              v-for="message in recentMessages"
+              :key="message.id"
+              class="log-line"
+              :class="`is-${message.direction}`"
+            >
+              [{{ message.time }}] {{ message.direction.toUpperCase() }} {{ message.destination }}
+              {{ message.body }}
+            </div>
+            <div v-if="recentMessages.length === 0" class="empty-hint">暂无消息</div>
+          </div>
+          <p class="page-desc mt-md">完整日志请前往“拓展功能 / 事件日志”。</p>
+        </el-tab-pane>
+      </el-tabs>
+    </section>
+  </div>
 </template>
+
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useAgentStore } from '@/composables/useAgentStore'
-import { hexByteLength, hexToAscii, normalizeHex } from '@/utils/hex'
-import { eventTypeLabel, streamModeLabel } from '@/utils/labels'
+import PageHeader from '@/components/PageHeader.vue'
+import { ApiError, agentApi } from '@/api'
+import appConfig from '@/config'
+import { useDeviceStore } from '@/composables/useDeviceStore'
+import { useStomp } from '@/composables/useStomp'
+import { hexToBytes } from '@/utils/hex'
 
-const { state, selectedDevice, write, subscribe, unsubscribe } = useAgentStore()
+const { state, loadAll, loadDetail } = useDeviceStore()
+const { state: stompState, connect, disconnect, send } = useStomp()
 
-const characteristicUuid = ref('00002a19-0000-1000-8000-00805f9b34fb')
-const dataHex = ref('AA 01 00 00')
-const response = ref(true)
-const monitorMode = ref<'HEX' | 'ASCII'>('HEX')
+const selectedDeviceId = ref<number | null>(null)
+const submitting = ref(false)
+const messageText = ref('')
 
-const byteLength = computed(() => hexByteLength(dataHex.value))
+/** 所有命令共享的 deviceId（目标蓝牙设备标识），由预设设备下拉或手工输入填充 */
+const command = reactive({ deviceId: '' })
 
-const monitorRows = computed(() =>
-  state.events.filter(
-    (event) =>
-      event.eventType === 'NOTIFICATION' ||
-      event.eventType === 'DATA_WRITTEN' ||
-      event.source === 'local',
-  ),
-)
+const scanForm = reactive({
+  durationSeconds: 5,
+  serviceText: '',
+  namePrefix: '',
+  adapterId: '',
+  allowDuplicates: false,
+  scanId: '',
+})
 
-function displayData(value: string): string {
-  return monitorMode.value === 'ASCII' ? hexToAscii(value) : normalizeHex(value)
+const connectForm = reactive({
+  timeoutMs: 10000,
+  autoSubscribeNotifications: true,
+})
+
+const gattForm = reactive({
+  serviceId: '',
+  characteristicUuid: '',
+  timeoutMs: 5000,
+  withResponse: false,
+  writeHex: '',
+})
+
+const recentMessages = computed(() => stompState.messages.slice(0, 6))
+const statusText = computed(() => {
+  const map = {
+    idle: '未连接',
+    connecting: '连接中',
+    connected: '已连接',
+    error: stompState.error || '连接异常',
+  } as const
+  return map[stompState.status]
+})
+const statusClass = computed(() => ({
+  'is-connected': stompState.status === 'connected',
+  'is-error': stompState.status === 'error',
+}))
+
+/** 统一命令执行包装：把成功提示、异常提示与提交中状态收敛到一处 */
+async function execute(action: () => Promise<string>): Promise<void> {
+  submitting.value = true
+  try {
+    const message = await action()
+    ElMessage.success(`${message}（后端当前为桩实现）`)
+  } catch (error) {
+    ElMessage.error(error instanceof ApiError ? error.message : '命令提交失败')
+  } finally {
+    submitting.value = false
+  }
 }
 
-function formatTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
+function requireDeviceId(): boolean {
+  if (!command.deviceId.trim()) {
+    ElMessage.warning('请先选择预设设备或填写蓝牙设备 ID')
+    return false
+  }
+  return true
 }
 
-async function handleWrite() {
-  if (!selectedDevice.value) {
-    ElMessage.warning('请先在设备中心选择一个设备')
+/** 选中预设设备时，用其 MAC 作为目标蓝牙设备 deviceId，并从详情中推测常用服务/特征值 UUID */
+async function handleDeviceChange(id: string | null): Promise<void> {
+  if (!id) return
+
+  const device = state.allItems.find((item) => item.id === id)
+  if (device) command.deviceId = device.deviceMac || device.id
+
+  const detail = await loadDetail(id)
+  if (!detail) return
+
+  const service = detail.bleDeviceUuidList.find((item) => item.uuidType === 'service')
+  const characteristic = detail.bleDeviceUuidList.find((item) => item.uuidType !== 'service')
+  if (service) gattForm.serviceId = service.uuid
+  if (characteristic) gattForm.characteristicUuid = characteristic.uuid
+}
+
+function handleStartScan(): void {
+  // 本地生成扫描 ID：Java startScan 接口没有返回 scanId，但 stopScan 需要它
+  scanForm.scanId = `scan-${Date.now()}`
+  const serviceUuids = scanForm.serviceText
+    .split(/[,，\s]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+
+  void execute(() =>
+    agentApi.startScan({
+      state: 'scanning',
+      durationSeconds: scanForm.durationSeconds,
+      serviceUuids,
+      namePrefix: scanForm.namePrefix,
+      allowDuplicates: scanForm.allowDuplicates,
+      adapterId: scanForm.adapterId,
+    }),
+  )
+}
+
+function handleStopScan(): void {
+  if (!scanForm.scanId) {
+    ElMessage.warning('请先开始扫描以生成扫描 ID')
     return
   }
+  void execute(() => agentApi.stopScan(scanForm.scanId))
+}
+
+function handleConnect(): void {
+  if (!requireDeviceId()) return
+  void execute(() =>
+    agentApi.connectDevice({
+      deviceId: command.deviceId,
+      timeoutMs: connectForm.timeoutMs,
+      autoSubscribeNotifications: connectForm.autoSubscribeNotifications,
+    }),
+  )
+}
+
+function handleDisconnect(): void {
+  if (!requireDeviceId()) return
+  void execute(() => agentApi.disconnectDevice(command.deviceId))
+}
+
+function validateGatt(): boolean {
+  if (!requireDeviceId()) return false
+  if (!gattForm.serviceId.trim() || !gattForm.characteristicUuid.trim()) {
+    ElMessage.warning('请填写服务 UUID 与特征值 UUID')
+    return false
+  }
+  return true
+}
+
+function handleRead(): void {
+  if (!validateGatt()) return
+  void execute(() =>
+    agentApi.readCharacteristic({
+      deviceId: command.deviceId,
+      serviceId: gattForm.serviceId,
+      characteristicUuid: gattForm.characteristicUuid,
+      timeoutMs: gattForm.timeoutMs,
+    }),
+  )
+}
+
+function handleWrite(): void {
+  if (!validateGatt()) return
+  const data = hexToBytes(gattForm.writeHex)
+  if (data.length === 0) {
+    ElMessage.warning('请输入合法且非空的 HEX 数据')
+    return
+  }
+  void execute(() =>
+    agentApi.writeCharacteristic({
+      deviceId: command.deviceId,
+      serviceId: gattForm.serviceId,
+      characteristicId: gattForm.characteristicUuid,
+      data,
+      withResponse: gattForm.withResponse,
+      timeoutMs: gattForm.timeoutMs,
+    }),
+  )
+}
+
+function handleNotify(enable: boolean): void {
+  if (!validateGatt()) return
   const payload = {
-    address: selectedDevice.value.address,
-    characteristicUuid: characteristicUuid.value,
-    dataHex: normalizeHex(dataHex.value),
-    response: response.value,
+    deviceId: command.deviceId,
+    serviceUuid: gattForm.serviceId,
+    characteristicUuid: gattForm.characteristicUuid,
   }
-  if (!payload.dataHex) {
-    ElMessage.warning('请输入有效的十六进制数据')
-    return
-  }
-  const ok = await write(payload)
-  if (ok) ElMessage.success('写入请求已发送')
-  else ElMessage.error('写入失败，请查看事件日志')
+  void execute(() =>
+    enable ? agentApi.enableNotification(payload) : agentApi.disableNotification(payload),
+  )
 }
 
-async function handleSubscribe() {
-  if (!selectedDevice.value) {
-    ElMessage.warning('请先在设备中心选择一个设备')
-    return
-  }
-  const ok = await subscribe(selectedDevice.value.address, characteristicUuid.value)
-  if (ok) ElMessage.success('订阅成功，通知将出现在下方监听区')
-  else ElMessage.error('订阅失败')
+function handleConnectWs(): void {
+  connect([appConfig.wsTopic])
 }
 
-async function handleUnsubscribe() {
-  if (!selectedDevice.value) {
-    ElMessage.warning('请先在设备中心选择一个设备')
-    return
+function handleSendWs(): void {
+  // send 会自动补上 /send 前缀，因此这里只传 /messages
+  if (!send('/messages', messageText.value)) {
+    ElMessage.warning('WebSocket 尚未连接')
   }
-  const ok = await unsubscribe(selectedDevice.value.address, characteristicUuid.value)
-  if (ok) ElMessage.success('已取消订阅')
-  else ElMessage.error('取消订阅失败')
 }
 
-function applyQuickCommand(value: string) {
-  dataHex.value = value
-}
+onMounted(loadAll)
 </script>
-<style scoped>
-.communication-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-.form-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 4px 0 16px;
-  color: var(--color-muted);
-  font-size: 13px;
-}
-.quick-commands {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-lighter);
-}
-.quick-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-.card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.subscribe-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 16px 0;
-}
-.monitor-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-.monitor-list {
-  display: grid;
-  gap: 8px;
-}
-.monitor-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--el-fill-color-light);
-}
-.monitor-row code {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.monitor-row time {
-  color: var(--color-muted);
-  font-size: 12px;
-}
-.empty-hint {
-  padding: 24px 0;
-  color: var(--color-muted);
-  text-align: center;
-}
-@media (max-width: 1023px) {
-  .communication-grid {
-    grid-template-columns: 1fr;
-  }
-}
-</style>

@@ -1,171 +1,124 @@
-<!-- 事件日志 -->
 <template>
-  <section class="page-heading">
-    <div>
-      <h1>事件日志</h1>
-      <p>查看来自 WebSocket 事件通道、操作反馈和演示数据源的实时记录。</p>
-    </div>
-    <el-button @click="clearAll">清空全部</el-button>
-  </section>
+  <div>
+    <PageHeader title="事件日志" description="订阅 STOMP 主题，记录 WebSocket 收发消息。">
+      <template #actions>
+        <el-tag :type="stompState.status === 'connected' ? 'success' : 'info'" size="small">
+          {{ statusText }}
+        </el-tag>
+      </template>
+    </PageHeader>
 
-  <el-card class="panel">
-    <template #header>
-      <div class="card-header">
-        <strong>蓝牙事件流</strong>
-        <div class="filters">
-          <el-select v-model="eventTypeFilter" placeholder="事件类型" clearable size="small">
-            <el-option
-              v-for="item in eventTypeOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-          <el-select v-model="sourceFilter" placeholder="来源" clearable size="small">
-            <el-option
-              v-for="item in eventSourceOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-          <el-button size="small" @click="clearEvents">清空事件</el-button>
+    <el-alert
+      type="warning"
+      show-icon
+      :closable="false"
+      title="Java 当前只实现 /receive/messages 回声；/receive/events 需要后端把 MQTT 蓝牙设备事件转发到 WebSocket 后才有数据。"
+      class="mt-md"
+    />
+
+    <section class="panel">
+      <div class="toolbar">
+        <el-button v-if="stompState.status !== 'connected'" type="primary" @click="handleConnect">
+          连接 WebSocket
+        </el-button>
+        <el-button v-else @click="disconnect">断开连接</el-button>
+        <el-input
+          v-model="customTopic"
+          placeholder="附加订阅主题，例如 /receive/events"
+          style="width: 280px"
+        />
+        <el-button @click="handleSubscribe">订阅主题</el-button>
+        <el-button @click="clearMessages">清空日志</el-button>
+      </div>
+
+      <div v-if="subscribedTopics.length > 0" class="toolbar">
+        <span class="page-desc">已附加订阅：</span>
+        <el-tag v-for="topic in subscribedTopics" :key="topic" size="small" effect="plain">
+          {{ topic }}
+        </el-tag>
+      </div>
+
+      <div class="log-console">
+        <div
+          v-for="message in stompState.messages"
+          :key="message.id"
+          class="log-line"
+          :class="`is-${message.direction}`"
+        >
+          [{{ message.time }}] {{ message.direction.toUpperCase() }}
+          {{ message.destination || 'SYSTEM' }} {{ message.body }}
+        </div>
+        <div v-if="stompState.messages.length === 0" class="empty-hint">
+          暂无消息，请先连接并发送
         </div>
       </div>
-    </template>
 
-    <el-table :data="filteredEvents" border max-height="420" style="width: 100%">
-      <el-table-column label="时间" width="170">
-        <template #default="{ row }">{{ formatTime(row.timestamp) }}</template>
-      </el-table-column>
-      <el-table-column label="事件类型" width="190" show-overflow-tooltip>
-        <template #default="{ row }">{{ eventTypeLabel(row.eventType) }}</template>
-      </el-table-column>
-      <el-table-column prop="address" label="设备地址" width="170" show-overflow-tooltip />
-      <el-table-column prop="message" label="说明" min-width="200" show-overflow-tooltip />
-      <el-table-column prop="dataHex" label="数据" min-width="180" show-overflow-tooltip />
-      <el-table-column label="来源" width="110">
-        <template #default="{ row }">{{ eventSourceLabel(row.source) }}</template>
-      </el-table-column>
-      <template #empty>
-        <el-empty description="暂无事件" />
-      </template>
-    </el-table>
-  </el-card>
+      <div class="toolbar mt-md">
+        <el-input v-model="messageText" placeholder="发送到 /send/messages" style="width: 360px" />
+        <el-button type="primary" @click="handleSend">发送</el-button>
+      </div>
 
-  <el-card class="panel">
-    <template #header>
-      <div class="card-header">
-        <strong>操作日志</strong>
-        <el-button size="small" @click="clearLogs">清空日志</el-button>
-      </div>
-    </template>
-    <div v-if="state.logs.length === 0" class="empty-hint">暂无操作日志</div>
-    <div v-else class="log-list">
-      <div v-for="log in state.logs.slice(0, 80)" :key="log.id" class="log-row">
-        <time>{{ log.time }}</time>
-        <el-tag size="small" :type="tagType(log.level)" effect="plain">
-          {{ logLevelLabel(log.level) }}
-        </el-tag>
-        <span class="log-scope">{{ log.scope }}</span>
-        <span class="log-message">{{ log.message }}</span>
-      </div>
-    </div>
-  </el-card>
+      <el-alert
+        v-if="stompState.error"
+        :title="stompState.error"
+        type="error"
+        show-icon
+        class="mt-md"
+      />
+    </section>
+  </div>
 </template>
+
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useAgentStore } from '@/composables/useAgentStore'
-import {
-  eventSourceLabel,
-  eventSourceOptions,
-  eventTypeLabel,
-  eventTypeOptions,
-  logLevelLabel,
-} from '@/utils/labels'
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import PageHeader from '@/components/PageHeader.vue'
+import appConfig from '@/config'
+import { useStomp } from '@/composables/useStomp'
 
-const { state, clearEvents, clearLogs } = useAgentStore()
+const { state: stompState, connect, disconnect, subscribe, send, clearMessages } = useStomp()
 
-const eventTypeFilter = ref('')
-const sourceFilter = ref('')
+const customTopic = ref('/receive/events')
+const messageText = ref('')
+const subscribedTopics = ref<string[]>([])
 
-const filteredEvents = computed(() =>
-  state.events.filter(
-    (event) =>
-      (!eventTypeFilter.value || event.eventType === eventTypeFilter.value) &&
-      (!sourceFilter.value || event.source === sourceFilter.value),
-  ),
-)
+const statusText = computed(() => {
+  const labels = {
+    idle: '未连接',
+    connecting: '连接中',
+    connected: '已连接',
+    error: '连接异常',
+  } as const
+  return labels[stompState.status]
+})
 
-function clearAll() {
-  clearEvents()
-  clearLogs()
+function handleConnect(): void {
+  connect([appConfig.wsTopic])
 }
 
-function formatTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
+/** 附加订阅：回调留空，因为消息记录由 useStomp 内部统一写入 */
+function handleSubscribe(): void {
+  const topic = customTopic.value.trim()
+  if (!topic) {
+    ElMessage.warning('请输入订阅主题')
+    return
+  }
+  subscribe(topic, () => {})
+  if (!subscribedTopics.value.includes(topic)) {
+    subscribedTopics.value.push(topic)
+  }
+  ElMessage.success(`已登记订阅：${topic}`)
 }
 
-function tagType(level: string): 'success' | 'warning' | 'danger' | 'info' {
-  if (level === 'SUCCESS') return 'success'
-  if (level === 'WARN') return 'warning'
-  if (level === 'ERROR') return 'danger'
-  return 'info'
+function handleSend(): void {
+  if (!send('/messages', messageText.value)) {
+    ElMessage.warning('WebSocket 尚未连接')
+  }
 }
+
+onMounted(() => {
+  // '*' 是 useStomp 约定的“监听全部消息”主题
+  subscribe('*', () => {})
+  connect([appConfig.wsTopic])
+})
 </script>
-<style scoped>
-.panel {
-  margin-bottom: 16px;
-}
-.card-header,
-.filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.card-header {
-  justify-content: space-between;
-}
-.log-list {
-  display: grid;
-  gap: 6px;
-}
-.log-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 6px 8px;
-  border-radius: 4px;
-  background: var(--el-fill-color-light);
-  font-size: 13px;
-}
-.log-row time {
-  color: var(--color-muted);
-  flex: 0 0 auto;
-}
-.log-scope {
-  flex: 0 0 auto;
-  font-weight: 600;
-}
-.log-message {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.empty-hint {
-  padding: 24px 0;
-  color: var(--color-muted);
-  text-align: center;
-}
-@media (max-width: 767px) {
-  .card-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .log-row {
-    flex-wrap: wrap;
-  }
-}
-</style>

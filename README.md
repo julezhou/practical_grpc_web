@@ -1,148 +1,61 @@
 # practical_grpc_web
 
-蓝牙代理项目的 Web 控制台。基于 Vue 3 + Vite + TypeScript + Element Plus，通过 Java 网关调用 Python gRPC Agent，提供设备扫描、连接、特征值读写、通知订阅和事件日志的可视化操作界面。
+蓝牙代理控制台前端，基于 Vue 3 + TypeScript + Vite + Element Plus。
 
-## 系统链路
+本项目为 v2.0 完全重构版本：一级导航固定为 **工作台、设备中心、设备管理、通信控制、拓展功能** 5 项；所有工具型页面统一放入拓展功能九宫格；PC 侧边栏与手机底部标签共用同一份导航配置。
 
-```text
-practical_grpc_web  →  practical_grpc_java  →  practical_grpc_python  →  BLE 设备
-     REST/WS              HTTP + gRPC              gRPC + bleak
-```
+## 名词定义
 
-- Web 不直接连接 Python gRPC 服务。
-- Java 网关默认监听 `http://127.0.0.1:8000`。
-- Python Agent 默认监听 `127.0.0.1:50051`。
-- Web 开发服务器默认运行在 `http://localhost:3000`。
+| 名词         | 含义                                                                 | 归属                                                       |
+| ------------ | -------------------------------------------------------------------- | ---------------------------------------------------------- |
+| **预设设备** | `BleDeviceController` / `BleDeviceUuidController` 管理的台账配置数据 | 设备管理（增删改）、设备中心（只读浏览）、工作台统计       |
+| **蓝牙设备** | Python Agent 扫描发现的真实周边设备，以 MAC / deviceId 标识          | 通信控制（扫描、连接、断开、GATT 读写）                     |
 
-详细设计见 [`docs/设计说明.md`](docs/设计说明.md)。
+预设设备是数据库里的"配置"，蓝牙设备是运行时的"物理设备"，两者通过 MAC 关联。界面中"设备管理"只操作预设设备，"通信控制"只操作蓝牙设备，"设备中心"是预设设备的只读浏览。该定义同时展示在「拓展功能 / 字段字典」页。
 
-## 环境要求
-
-- Node.js 20.19+ 或 22.12+
-- npm 10+
-- Java 网关与 Python Agent（可选；未启动时自动使用演示数据）
-
-## 启动
+## 快速开始
 
 ```bash
 npm install
 npm run dev
 ```
 
-生产构建：
+默认访问 `http://localhost:3000`。开发服务器会把 `/api` 与 `/ws` 代理到 `http://127.0.0.1:8000`，因此请先启动 Java 网关。
+
+其他命令：
 
 ```bash
-npm run build
-npm run preview
+npm run typecheck  # 类型检查
+npm run lint       # ESLint
+npm run build      # 类型检查 + 生产构建
+npm run preview    # 预览构建产物
 ```
 
-代码检查与格式化：
-
-```bash
-npm run format:check
-npm run format
-```
-
-## 环境变量
-
-公共配置在 `.env`，开发配置在 `.env.development`。
-
-| 变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `VITE_APP_TITLE` | 蓝牙代理控制台 | 页面标题 |
-| `VITE_API_BASE_URL` | `/api` | REST 基础路径 |
-| `VITE_PROXY_TARGET` | `http://127.0.0.1:8000` | Vite 代理目标（Java 网关） |
-| `VITE_WS_URL` | 空 | 显式 WebSocket 地址；留空时推导 `ws(s)://当前host/ws` |
-| `VITE_WS_EVENT_TOPIC` | `/receive/events` | 事件订阅主题 |
-| `VITE_API_TIMEOUT` | `15000` | 请求超时（毫秒） |
-| `VITE_USE_MOCK` | development 为 `true` | 后端不可用时启用演示数据 |
-| `VITE_PORT` | `3000` | 开发服务器端口 |
-
-Vite 已配置 `/api` 与 `/ws` 代理，开发时无需填写完整后端地址。
-
-## 页面功能
-
-| 路由 | 页面 | 功能 |
-| --- | --- | --- |
-| `/` | 工作台 | 网关状态、代理版本、设备统计、最近事件 |
-| `/devices` | 设备中心 | 设置扫描时长、扫描、连接/断开、选择设备 |
-| `/communication` | 通信控制 | 写特征值、订阅/取消订阅、十六进制/文本数据监听 |
-| `/events` | 事件日志 | 按类型/来源过滤事件流，查看操作日志 |
-| `/extensions` | 拓展功能（一级菜单） | 功能总览，卡片入口与标签页切换子功能 |
-| `/extensions/architecture` | 架构设计 | 调用链、前端模块、数据流向 |
-| `/extensions/api` | 接口映射 | 网关接口清单、实时事件约定 |
-
-旧地址 `/architecture` 会自动跳转到 `/extensions/architecture`。
-
-## Java 网关接口
-
-| 方法 | 路径 | 用途 |
-| --- | --- | --- |
-| GET | `/agent/info/health` | 健康检查与蓝牙状态 |
-| GET | `/agent/device/startScan?timeout=10` | 扫描设备 |
-| POST | `/agent/device/connectDevice` | 连接设备 |
-| POST | `/agent/device/disconnectDevice` | 断开设备 |
-| POST | `/agent/device/writeCharacteristic` | 写入特征值 |
-| POST | `/agent/device/subscribeCharacteristic` | 订阅通知 |
-| POST | `/agent/device/unsubscribeCharacteristic` | 取消订阅 |
-
-请求体示例：
-
-```json
-{
-  "address": "AA:BB:CC:DD:EE:01",
-  "characteristicUuid": "00002a19-0000-1000-8000-00805f9b34fb",
-  "dataHex": "AA010000",
-  "response": true
-}
-```
-
-## 事件通道
-
-Web 使用原生 WebSocket + 轻量 STOMP 客户端连接 Java 网关 `/ws`，默认订阅 `/receive/events`，同时订阅 `/receive/messages` 作为兼容主题。
-
-当前 Java 项目的 `WebSocketController` 只实现了消息回声，尚未把 Python `EventService` 的流事件转发到 `/receive/events`。因此：
-
-- Java 网关在线但未转发事件时，Web 保持正常 REST 操作，事件区可显示本地操作反馈；
-- 开发模式开启 `VITE_USE_MOCK=true` 时，会生成模拟事件，便于完整演示；
-- 收到真实事件后，模拟事件会自动停止。
-
-## Mock 模式
-
-当健康接口请求失败且 `VITE_USE_MOCK=true` 时，前端自动切换到演示数据源：
-
-- 顶部显示“演示数据”标签；
-- 设备中心提供三台模拟设备；
-- 连接、写入、订阅等操作返回模拟结果；
-- 事件日志按 5 秒间隔生成模拟事件。
-
-该模式仅用于前端演示，不会请求真实蓝牙硬件。
-
-## 目录结构
+## 目录速览
 
 ```text
 src/
-├── api/                 # REST 客户端与 Mock 数据
-├── components/          # 布局组件与响应式组件
-├── composables/         # 全局状态与事件流客户端
-├── layouts/             # 后台布局
-├── router/              # 路由配置
-├── styles/              # 全局样式与设计变量
-├── types/               # 类型定义
-├── utils/               # HEX 工具与中文映射
-├── views/               # 业务页面（含拓展功能子页面）
-├── App.vue
-└── main.ts
+├── api/          # HTTP 接口层：URL、查询串、信封解包、请求日志
+├── components/   # 无业务通用组件
+├── composables/  # 预设设备状态、蓝牙设备连接回填、WebSocket、请求日志、响应式状态
+├── config/       # 环境配置集中入口
+├── constants/    # 导航、字典、接口说明
+├── layouts/      # 响应式页面外壳
+├── plugins/      # Element Plus 注册
+├── router/       # 路由装配（拓展页自动发现）
+├── styles/       # 变量、重置、全局布局
+├── types/        # Java BO/VO 的 TS 契约
+├── utils/        # HEX 与格式化纯函数
+└── views/        # 页面组件
 ```
 
-## 响应式约定
+## 重要说明
 
-- 手机：小于 768px，单列布局，导航常驻底部且只显示一级菜单；进入“拓展功能”后可在页内标签切换子功能；
-- 平板：768px–1023px，双列卡片，保留侧边栏；
-- 桌面：大于等于 1024px，多列布局，侧边栏显示“拓展功能”子菜单；
-- 触摸目标建议至少 44×44 CSS px；
-- 设计变量集中在 `src/styles/variables.css`，断点集中在 `src/styles/responsive.css`。
-
-## 中文映射
-
-页面不直接展示后端枚举值。事件类型、事件来源、日志级别、通道状态、数据来源等在 `src/utils/labels.ts` 统一映射为中文，示例数据也使用中文名称。接口路径等技术标识保留原值，便于与网关对照。
+- 前端只调用 Java 网关，不直接访问 MQTT 或 Python Agent。
+- 预设设备接口严格按 `BleDeviceController` 与 `BleDeviceUuidController` 实现；“设备管理”页采用「列表 + 新增/编辑共用表单弹窗」结构，支持一次提交预设设备与 UUID 配置；“设备中心”为只读浏览。
+- 预设设备主键是雪花 Long，后端序列化为字符串，前端 `id` / `deviceId` 一律用 `string` 承接，避免 JSON 数字丢精度。
+- `isAutoConnect` 为可选筛选：不传时一次查全部，传 true/false 时按值过滤，不再发两次请求合并。
+- 连接蓝牙设备后按“连接事件 → deviceId → 台账 MAC”的优先级回填预设设备表单 MAC，保存后写入台账。
+- Agent 命令接口（操作蓝牙设备）在 Java 侧当前为桩实现，页面会明确提示。
+- STOMP 端点 `/ws` 目前只支持 `/receive/messages` 回声，蓝牙设备事件尚未转发。
+- 模块调用关系与每个功能的数据交互详见 [`docs/架构与数据交互.md`](docs/架构与数据交互.md)。
