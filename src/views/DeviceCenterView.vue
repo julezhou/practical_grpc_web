@@ -92,6 +92,35 @@
     <!-- 蓝牙设备视图：扫描发现的真实周边设备 -->
     <section class="panel">
       <h2 class="panel-title">蓝牙设备</h2>
+
+      <!-- 重复告警：同一 mac + service UUID 对应多台设备时提示，默认连接第一台，支持手动切换 -->
+      <el-alert
+        v-for="group in duplicates"
+        :key="group.key"
+        type="warning"
+        show-icon
+        :closable="false"
+        class="mb-md"
+        :title="`发现重复设备：地址 ${group.address}${group.serviceUuid ? ' + 服务 ' + group.serviceUuid : ''} 对应 ${group.devices.length} 台设备，默认连接第一台`"
+      >
+        <div class="toolbar" style="margin-top: 8px">
+          <span class="page-desc">候选设备（可切换）：</span>
+          <el-select
+            :model-value="preferredByGroup[group.key] ?? group.devices[0]?.deviceId"
+            placeholder="选择要连接的设备"
+            style="width: 260px"
+            @update:model-value="(val: string) => (preferredByGroup[group.key] = val)"
+          >
+            <el-option
+              v-for="device in group.devices"
+              :key="device.deviceId"
+              :label="`${device.deviceId}${device.name ? '（' + device.name + '）' : ''}`"
+              :value="device.deviceId"
+            />
+          </el-select>
+        </div>
+      </el-alert>
+
       <el-table
         :data="agentState.peripherals"
         size="small"
@@ -109,8 +138,16 @@
             <span class="mono">{{ formatText(row.address) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="广播名" min-width="160">
+        <el-table-column prop="name" label="广播名" min-width="140">
           <template #default="{ row }">{{ formatText(row.name) }}</template>
+        </el-table-column>
+        <el-table-column label="服务 UUID" min-width="180">
+          <template #default="{ row }">
+            <span v-if="row.serviceUuids.length > 0" class="mono">
+              {{ row.serviceUuids.join(', ') }}
+            </span>
+            <span v-else>—</span>
+          </template>
         </el-table-column>
         <el-table-column label="RSSI" width="90">
           <template #default="{ row }">{{ row.rssi != null ? `${row.rssi} dBm` : '—' }}</template>
@@ -142,24 +179,37 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAgentStore } from '@/composables/useAgentStore'
 import { formatDateTime, formatText } from '@/utils/format'
 
 const router = useRouter()
-const { state: agentState, onlineCount, connectedCount, loadAgents, ensureEventSubscription } =
-  useAgentStore()
+const {
+  state: agentState,
+  onlineCount,
+  connectedCount,
+  duplicates,
+  loadAgents,
+  ensureEventSubscription,
+} = useAgentStore()
+
+/** 重复分组中用户手动选择的设备（缺省默认第一台） */
+const preferredByGroup = reactive<Record<string, string>>({})
 
 /** 手动刷新：重新拉取会话并确保事件订阅 */
 async function refresh(): Promise<void> {
   await loadAgents()
 }
 
-/** 跳转到通信控制并预填蓝牙设备 ID，便于直接连接 */
+/**
+ * 跳转到通信控制并预填蓝牙设备 ID。
+ * 若该设备属于某个重复分组，优先使用用户手动选择的那台。
+ */
 function goConnect(deviceId: string): void {
-  void router.push({ path: '/communication', query: { deviceId } })
+  const target = preferredByGroup[deviceId] ?? deviceId
+  void router.push({ path: '/communication', query: { deviceId: target } })
 }
 
 /** 事件时间格式化（ISO-8601 → 本地可读） */

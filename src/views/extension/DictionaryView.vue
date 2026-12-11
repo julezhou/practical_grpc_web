@@ -23,8 +23,15 @@
             <span class="mono">{{ row.value }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="label" label="中文名称" min-width="180" />
+        <el-table-column prop="label" label="中文名称" min-width="220" />
       </el-table>
+      <el-alert
+        type="info"
+        show-icon
+        :closable="false"
+        class="mt-md"
+        title="四种核心用途：服务 UUID 用于扫描过滤与 mac+服务精准定位；读取 UUID 用于接收设备数据；写入 UUID 用于向设备发送数据；特征值 UUID 为兼容旧配置的通用项。"
+      />
     </section>
 
     <section class="panel">

@@ -24,6 +24,8 @@ export interface BlePeripheral {
   name: string
   /** 信号强度（可能为空） */
   rssi: number | null
+  /** 广播中携带的服务 UUID（用于 mac+service 精准定位） */
+  serviceUuids: string[]
   /** 是否已连接 */
   connected: boolean
   /** 最近发现时间（ISO-8601） */
@@ -78,11 +80,18 @@ function upsertPeripheral(data: Record<string, unknown>): void {
   const connected =
     data.connected != null ? Boolean(data.connected) : existing?.connected ?? false
 
+  // 提取广播中的服务 UUID（兼容 service_uuids / serviceUuids 两种写法）
+  const rawServices = data.service_uuids ?? data.serviceUuids
+  const serviceUuids: string[] = Array.isArray(rawServices)
+    ? rawServices.map((item) => String(item)).filter(Boolean)
+    : existing?.serviceUuids ?? []
+
   const entry: BlePeripheral = {
     deviceId,
     address: String(data.address ?? deviceId),
     name: name || existing?.name || '',
     rssi: rssi ?? existing?.rssi ?? null,
+    serviceUuids,
     connected,
     lastSeenAt: new Date().toISOString(),
   }
@@ -93,6 +102,46 @@ function upsertPeripheral(data: Record<string, unknown>): void {
   } else {
     state.peripherals.unshift(entry)
   }
+}
+
+/**
+ * 检测「mac + service UUID」重复：
+ * 把按地址 + 服务 UUID 组合分组，若同一组合对应多台设备（deviceId 不同），
+ * 视为重复，需前端告警并让用户选择（默认第一台）。
+ */
+export interface DuplicateGroup {
+  /** 定位键：address + service uuid */
+  key: string
+  address: string
+  serviceUuid: string
+  /** 该组合下的设备（可能多台） */
+  devices: BlePeripheral[]
+}
+
+function detectDuplicates(peripherals: BlePeripheral[]): DuplicateGroup[] {
+  const groups = new Map<string, BlePeripheral[]>()
+  for (const item of peripherals) {
+    // 无服务 UUID 时用地址本身作为定位键（仅 mac 定位）
+    const keys =
+      item.serviceUuids.length > 0
+        ? item.serviceUuids.map((svc) => `${item.address}|${svc}`)
+        : [`${item.address}|`]
+    for (const key of keys) {
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push(item)
+    }
+  }
+
+  const result: DuplicateGroup[] = []
+  for (const [key, devices] of groups) {
+    // 同一组合下按 deviceId 去重后超过 1 台才算重复
+    const unique = Array.from(new Map(devices.map((d) => [d.deviceId, d])).values())
+    if (unique.length > 1) {
+      const [address, serviceUuid] = key.split('|')
+      result.push({ key, address, serviceUuid, devices: unique })
+    }
+  }
+  return result
 }
 
 /** 事件类型 → 中文摘要 */
@@ -196,6 +245,7 @@ async function loadAgents(): Promise<void> {
             address: String(device.address ?? deviceId),
             name: device.name != null ? String(device.name) : '',
             rssi: device.rssi != null ? Number(device.rssi) : null,
+            serviceUuids: [],
             connected: true,
             lastSeenAt: new Date().toISOString(),
           })
@@ -225,12 +275,15 @@ function ensureEventSubscription(): void {
 const onlineCount = computed(() => state.agents.filter((item) => item.online).length)
 /** 已连接蓝牙设备数量 */
 const connectedCount = computed(() => state.peripherals.filter((item) => item.connected).length)
+/** 「mac + service UUID」重复分组：同一组合对应多台设备时告警 */
+const duplicates = computed(() => detectDuplicates(state.peripherals))
 
 export function useAgentStore() {
   return {
     state,
     onlineCount,
     connectedCount,
+    duplicates,
     loadAgents,
     ensureEventSubscription,
     handleEvent,

@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="通信控制"
-      description="向 Java 网关提交蓝牙命令（经 MQTT 下发 Python Agent），并实时查看执行事件。"
+      description="向 Java 网关提交蓝牙命令（经 MQTT 下发 Python Agent），支持多设备同时连接，并实时查看执行事件。"
     >
       <template #actions>
         <el-tag type="success" effect="plain" size="small">命令链路已打通</el-tag>
@@ -17,47 +17,117 @@
       class="mt-md"
     />
 
-    <!--
-      目标蓝牙设备：指 Agent 扫描发现的真实周边设备，deviceId 为它的 MAC/标识。
-      下拉框仅把预设设备台账当作“地址簿”使用，用于快速填入 deviceId 与常用 UUID。
-    -->
-    <section class="panel">
-      <h3 class="panel-title">目标蓝牙设备</h3>
-      <div class="toolbar" style="margin-bottom: 0">
-        <el-select
-          v-model="selectedDeviceId"
-          filterable
-          clearable
-          placeholder="选择预设设备自动填充蓝牙设备标识与常用 UUID"
-          style="width: 320px"
-          @change="handleDeviceChange"
-        >
-          <el-option
-            v-for="device in deviceState.allItems"
-            :key="device.id"
-            :label="`${device.deviceName}（${device.deviceMac || '无 MAC'}）`"
-            :value="device.id"
-          />
-        </el-select>
-        <span class="page-desc">当前 deviceId：</span>
-        <el-input
-          v-model="command.deviceId"
-          placeholder="蓝牙设备 MAC 或 Agent 设备 ID"
-          style="width: 260px"
-        />
-      </div>
-    </section>
-
     <section class="panel">
       <el-tabs>
+        <!-- 连接管理：支持多设备同时连接 -->
+        <el-tab-pane label="连接管理">
+          <!--
+            连接目标列表：指 Agent 扫描发现的真实周边设备，deviceId 为它的 MAC/标识。
+            预设设备台账仅作“地址簿”，用于快速添加目标；可添加多台并批量连接，满足多设备并发。
+          -->
+          <div class="toolbar">
+            <el-select
+              v-model="pendingDeviceId"
+              filterable
+              clearable
+              placeholder="选择预设设备加入连接目标（地址簿）"
+              style="width: 320px"
+              @change="handleAddFromPreset"
+            >
+              <el-option
+                v-for="device in deviceState.allItems"
+                :key="device.id"
+                :label="`${device.deviceName}（${device.deviceMac || '无 MAC'}）`"
+                :value="device.id"
+              />
+            </el-select>
+            <el-input
+              v-model="manualDeviceId"
+              placeholder="手动输入蓝牙设备 MAC"
+              style="width: 240px"
+              @keyup.enter="handleAddManual"
+            />
+            <el-button @click="handleAddManual">添加目标</el-button>
+            <el-button
+              type="primary"
+              :loading="submitting"
+              :disabled="connectionTargets.length === 0"
+              @click="handleConnectAll"
+            >
+              连接全部
+            </el-button>
+            <el-button
+              :loading="submitting"
+              :disabled="connectionTargets.length === 0"
+              @click="handleDisconnectAll"
+            >
+              断开全部
+            </el-button>
+          </div>
+
+          <el-alert
+            type="info"
+            show-icon
+            :closable="false"
+            title="可添加多台蓝牙设备并同时连接；GATT 读写请切换到「特征值」页签，针对选中的某一台操作。"
+            class="mt-md"
+          />
+
+          <el-table :data="connectionTargets" size="small" empty-text="尚未添加连接目标" class="mt-md">
+            <el-table-column label="选中" width="60">
+              <template #default="{ row }">
+                <el-radio v-model="activeDeviceId" :value="row.deviceId">
+                  <span />
+                </el-radio>
+              </template>
+            </el-table-column>
+            <el-table-column label="蓝牙设备（MAC/标识）" min-width="200">
+              <template #default="{ row }">
+                <span class="mono">{{ row.deviceId }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="连接状态" width="130">
+              <template #default="{ row }">
+                <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="备注" min-width="160">
+              <template #default="{ row }">{{ row.error || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="200" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  link
+                  type="primary"
+                  :disabled="row.status === 'connected'"
+                  @click="handleConnectOne(row.deviceId)"
+                >
+                  连接
+                </el-button>
+                <el-button link type="warning" @click="handleDisconnectOne(row.deviceId)">
+                  断开
+                </el-button>
+                <el-button link type="danger" @click="removeTarget(row.deviceId)">移除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
         <!-- 扫描控制 -->
         <el-tab-pane label="扫描控制">
           <div class="form-grid">
             <el-form-item label="扫描时长（秒，0 为默认）">
               <el-input-number v-model="scanForm.durationSeconds" :min="0" style="width: 100%" />
             </el-form-item>
-            <el-form-item label="服务 UUID（多个用逗号分隔）">
-              <el-input v-model="scanForm.serviceText" placeholder="例如 180F,180A" />
+            <el-form-item label="使用台账服务 UUID 过滤扫描">
+              <el-switch v-model="scanForm.usePresetServices" />
+            </el-form-item>
+            <el-form-item label="服务 UUID（多个用逗号分隔，可留空）">
+              <el-input
+                v-model="scanForm.serviceText"
+                placeholder="例如 180F,180A；勾选上方开关可自动带入台账服务 UUID"
+                :disabled="scanForm.usePresetServices"
+              />
             </el-form-item>
             <el-form-item label="名称前缀过滤">
               <el-input v-model="scanForm.namePrefix" placeholder="可选" />
@@ -80,37 +150,29 @@
           </div>
         </el-tab-pane>
 
-        <!-- 连接管理 -->
-        <el-tab-pane label="连接管理">
-          <div class="form-grid">
-            <el-form-item label="连接超时（毫秒）">
-              <el-input-number
-                v-model="connectForm.timeoutMs"
-                :min="1000"
-                :step="1000"
-                style="width: 100%"
-              />
-            </el-form-item>
-            <el-form-item label="连接后自动订阅通知">
-              <el-switch v-model="connectForm.autoSubscribeNotifications" />
-            </el-form-item>
-          </div>
-          <div class="toolbar" style="justify-content: flex-end; margin-bottom: 0">
-            <el-button :loading="submitting" @click="handleDisconnect">断开蓝牙设备</el-button>
-            <el-button type="primary" :loading="submitting" @click="handleConnect">
-              连接蓝牙设备
-            </el-button>
-          </div>
-        </el-tab-pane>
-
         <!-- GATT 特征值操作 -->
         <el-tab-pane label="特征值">
+          <el-alert
+            v-if="!activeDeviceId"
+            type="warning"
+            show-icon
+            :closable="false"
+            title="请先在「连接管理」页签添加并选中一台蓝牙设备，再执行 GATT 读写。"
+            class="mb-md"
+          />
+
           <div class="form-grid">
+            <el-form-item label="目标设备（MAC/标识）">
+              <el-input v-model="activeDeviceId" placeholder="在连接管理中选择" readonly />
+            </el-form-item>
             <el-form-item label="服务 UUID">
               <el-input v-model="gattForm.serviceId" placeholder="Service UUID" />
             </el-form-item>
-            <el-form-item label="特征值 UUID">
-              <el-input v-model="gattForm.characteristicUuid" placeholder="Characteristic UUID" />
+            <el-form-item label="读取 UUID（接收数据）">
+              <el-input v-model="gattForm.readUuid" placeholder="Read/Notify Characteristic UUID" />
+            </el-form-item>
+            <el-form-item label="写入 UUID（发送数据）">
+              <el-input v-model="gattForm.writeUuid" placeholder="Write Characteristic UUID" />
             </el-form-item>
             <el-form-item label="操作超时（毫秒）">
               <el-input-number
@@ -192,6 +254,7 @@ import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { ApiError, agentApi } from '@/api'
 import appConfig from '@/config'
+import { extractUuidByType } from '@/constants/dictionaries'
 import { useAgentStore } from '@/composables/useAgentStore'
 import { useDeviceStore } from '@/composables/useDeviceStore'
 import { useStomp } from '@/composables/useStomp'
@@ -202,30 +265,36 @@ const { state: deviceState, loadAll, loadDetail } = useDeviceStore()
 const { state: stompState, connect, disconnect, send } = useStomp()
 const { state: agentState, ensureEventSubscription } = useAgentStore()
 
-const selectedDeviceId = ref<string | null>(null)
 const submitting = ref(false)
 const messageText = ref('')
 
-/** 所有命令共享的 deviceId（目标蓝牙设备标识），由预设设备下拉或手工输入填充 */
-const command = reactive({ deviceId: '' })
+/** 连接目标列表：支持多台蓝牙设备同时连接 */
+type TargetStatus = 'idle' | 'connecting' | 'connected' | 'failed'
+interface ConnectionTarget {
+  deviceId: string
+  status: TargetStatus
+  error: string
+}
+const connectionTargets = ref<ConnectionTarget[]>([])
+const pendingDeviceId = ref<string | null>(null)
+const manualDeviceId = ref('')
+/** 当前选中（用于 GATT 操作）的目标 deviceId */
+const activeDeviceId = ref('')
 
 const scanForm = reactive({
   durationSeconds: 5,
   serviceText: '',
+  usePresetServices: true,
   namePrefix: '',
   adapterId: '',
   allowDuplicates: false,
   scanId: '',
 })
 
-const connectForm = reactive({
-  timeoutMs: 10000,
-  autoSubscribeNotifications: true,
-})
-
 const gattForm = reactive({
   serviceId: '',
-  characteristicUuid: '',
+  readUuid: '',
+  writeUuid: '',
   timeoutMs: 5000,
   withResponse: false,
   writeHex: '',
@@ -246,52 +315,187 @@ const statusClass = computed(() => ({
   'is-error': stompState.status === 'error',
 }))
 
-/** 统一命令执行包装：把成功提示（携带 commandId）、异常提示与提交中状态收敛到一处 */
-async function execute(action: () => Promise<{ commandId: string }>): Promise<void> {
+// ==================================================================
+// 连接目标管理（多设备）
+// ==================================================================
+
+function statusLabel(status: TargetStatus): string {
+  const labels: Record<TargetStatus, string> = {
+    idle: '未连接',
+    connecting: '连接中',
+    connected: '已连接',
+    failed: '失败',
+  }
+  return labels[status]
+}
+function statusTagType(status: TargetStatus): 'info' | 'primary' | 'success' | 'danger' {
+  const types: Record<TargetStatus, 'info' | 'primary' | 'success' | 'danger'> = {
+    idle: 'info',
+    connecting: 'primary',
+    connected: 'success',
+    failed: 'danger',
+  }
+  return types[status]
+}
+
+function addTarget(deviceId: string): void {
+  const trimmed = deviceId.trim()
+  if (!trimmed) {
+    ElMessage.warning('请输入蓝牙设备 MAC 或标识')
+    return
+  }
+  if (connectionTargets.value.some((item) => item.deviceId === trimmed)) {
+    ElMessage.info('该目标已在列表中')
+    return
+  }
+  connectionTargets.value.push({ deviceId: trimmed, status: 'idle', error: '' })
+  if (!activeDeviceId.value) activeDeviceId.value = trimmed
+}
+
+/** 从预设设备地址簿添加：用其 MAC 作为目标标识，并带入 service/read/write UUID */
+async function handleAddFromPreset(id: string | null): Promise<void> {
+  pendingDeviceId.value = null
+  if (!id) return
+
+  const device = deviceState.allItems.find((item) => item.id === id)
+  if (!device) return
+  const mac = device.deviceMac || device.id
+  addTarget(mac)
+
+  // 拉取详情，带入 service / read / write UUID 到 GATT 表单
+  const detail = await loadDetail(id)
+  if (!detail) return
+  const services = extractUuidByType(detail.bleDeviceUuidList, 'service')
+  const reads = extractUuidByType(detail.bleDeviceUuidList, 'read')
+  const writes = extractUuidByType(detail.bleDeviceUuidList, 'write')
+  if (services[0]) gattForm.serviceId = services[0]
+  if (reads[0]) gattForm.readUuid = reads[0]
+  if (writes[0]) gattForm.writeUuid = writes[0]
+}
+
+function handleAddManual(): void {
+  addTarget(manualDeviceId.value)
+  manualDeviceId.value = ''
+}
+
+function removeTarget(deviceId: string): void {
+  connectionTargets.value = connectionTargets.value.filter((item) => item.deviceId !== deviceId)
+  if (activeDeviceId.value === deviceId) {
+    activeDeviceId.value = connectionTargets.value[0]?.deviceId ?? ''
+  }
+}
+
+function setStatus(deviceId: string, status: TargetStatus, error = ''): void {
+  const target = connectionTargets.value.find((item) => item.deviceId === deviceId)
+  if (target) {
+    target.status = status
+    target.error = error
+  }
+}
+
+// ==================================================================
+// 命令执行（多设备 / 单设备）
+// ==================================================================
+
+/** 统一命令执行包装：成功提示携带 commandId */
+async function execute(action: () => Promise<{ commandId: string }>): Promise<boolean> {
   submitting.value = true
   try {
     const { commandId } = await action()
     ElMessage.success(`命令已下发，command_id=${commandId}`)
+    return true
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '命令提交失败')
+    return false
   } finally {
     submitting.value = false
   }
 }
 
-function requireDeviceId(): boolean {
-  if (!command.deviceId.trim()) {
-    ElMessage.warning('请先选择预设设备或填写蓝牙设备 ID')
-    return false
+async function handleConnectOne(deviceId: string): Promise<void> {
+  setStatus(deviceId, 'connecting')
+  const ok = await execute(() => agentApi.connectDevice({ deviceId }))
+  setStatus(deviceId, ok ? 'connected' : 'failed', ok ? '' : '连接命令下发失败')
+}
+
+async function handleDisconnectOne(deviceId: string): Promise<void> {
+  await execute(() => agentApi.disconnectDevice(deviceId))
+  setStatus(deviceId, 'idle')
+}
+
+/** 批量连接全部目标（多设备并发） */
+async function handleConnectAll(): Promise<void> {
+  const targets = connectionTargets.value
+  if (targets.length === 0) return
+  submitting.value = true
+  try {
+    await Promise.all(
+      targets.map(async (target) => {
+        setStatus(target.deviceId, 'connecting')
+        try {
+          await agentApi.connectDevice({ deviceId: target.deviceId })
+          setStatus(target.deviceId, 'connected')
+        } catch (error) {
+          setStatus(
+            target.deviceId,
+            'failed',
+            error instanceof ApiError ? error.message : '连接失败',
+          )
+        }
+      }),
+    )
+    ElMessage.success('批量连接命令已全部下发')
+  } finally {
+    submitting.value = false
   }
-  return true
 }
 
-/** 选中预设设备时，用其 MAC 作为目标蓝牙设备 deviceId，并从详情中推测常用服务/特征值 UUID */
-async function handleDeviceChange(id: string | null): Promise<void> {
-  if (!id) return
-
-  const device = deviceState.allItems.find((item) => item.id === id)
-  if (device) command.deviceId = device.deviceMac || device.id
-
-  const detail = await loadDetail(id)
-  if (!detail) return
-
-  const service = detail.bleDeviceUuidList.find((item) => item.uuidType === 'service')
-  const characteristic = detail.bleDeviceUuidList.find((item) => item.uuidType !== 'service')
-  if (service) gattForm.serviceId = service.uuid
-  if (characteristic) gattForm.characteristicUuid = characteristic.uuid
+/** 批量断开全部目标 */
+async function handleDisconnectAll(): Promise<void> {
+  const targets = connectionTargets.value
+  if (targets.length === 0) return
+  submitting.value = true
+  try {
+    await Promise.all(
+      targets.map(async (target) => {
+        try {
+          await agentApi.disconnectDevice(target.deviceId)
+          setStatus(target.deviceId, 'idle')
+        } catch {
+          // 断开失败不影响其它设备
+        }
+      }),
+    )
+    ElMessage.success('批量断开命令已全部下发')
+  } finally {
+    submitting.value = false
+  }
 }
+
+// ==================================================================
+// 扫描（支持台账 service UUID 过滤）
+// ==================================================================
 
 async function handleStartScan(): Promise<void> {
-  const serviceUuids = scanForm.serviceText
-    .split(/[,，\s]+/)
-    .map((item) => item.trim())
-    .filter(Boolean)
+  // 勾选“使用台账服务 UUID”时，自动汇总所有预设设备的 service 类型 UUID 作为过滤条件
+  let serviceUuids: string[] = []
+  if (scanForm.usePresetServices) {
+    const allServices = new Set<string>()
+    for (const device of deviceState.allItems) {
+      const detail = await loadDetail(device.id)
+      if (!detail) continue
+      extractUuidByType(detail.bleDeviceUuidList, 'service').forEach((u) => allServices.add(u))
+    }
+    serviceUuids = Array.from(allServices)
+  } else {
+    serviceUuids = scanForm.serviceText
+      .split(/[,，\s]+/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+  }
 
   submitting.value = true
   try {
-    // 后端返回真实 scanId（由 Java 生成，与扫描事件关联），不再是本地伪造
     const result = await agentApi.startScan({
       state: 'scanning',
       durationSeconds: scanForm.durationSeconds,
@@ -301,7 +505,9 @@ async function handleStartScan(): Promise<void> {
       adapterId: scanForm.adapterId,
     })
     scanForm.scanId = result.scanId
-    ElMessage.success(`扫描已下发，command_id=${result.commandId} scan_id=${result.scanId}`)
+    ElMessage.success(
+      `扫描已下发 command_id=${result.commandId} scan_id=${result.scanId}，服务过滤 ${serviceUuids.length} 个`,
+    )
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '扫描命令提交失败')
   } finally {
@@ -317,45 +523,47 @@ async function handleStopScan(): Promise<void> {
   await execute(() => agentApi.stopScan(scanForm.scanId))
 }
 
-function handleConnect(): void {
-  if (!requireDeviceId()) return
-  void execute(() =>
-    agentApi.connectDevice({
-      deviceId: command.deviceId,
-      timeoutMs: connectForm.timeoutMs,
-      autoSubscribeNotifications: connectForm.autoSubscribeNotifications,
-    }),
-  )
-}
+// ==================================================================
+// GATT 操作（针对选中设备）
+// ==================================================================
 
-function handleDisconnect(): void {
-  if (!requireDeviceId()) return
-  void execute(() => agentApi.disconnectDevice(command.deviceId))
+function requireActiveDevice(): boolean {
+  if (!activeDeviceId.value.trim()) {
+    ElMessage.warning('请先在「连接管理」添加并选中一台蓝牙设备')
+    return false
+  }
+  return true
 }
 
 function validateGatt(): boolean {
-  if (!requireDeviceId()) return false
-  if (!gattForm.serviceId.trim() || !gattForm.characteristicUuid.trim()) {
-    ElMessage.warning('请填写服务 UUID 与特征值 UUID')
+  if (!requireActiveDevice()) return false
+  if (!gattForm.serviceId.trim()) {
+    ElMessage.warning('请填写服务 UUID')
     return false
   }
   return true
 }
 
 function handleRead(): void {
-  if (!validateGatt()) return
+  if (!validateGatt() || !gattForm.readUuid.trim()) {
+    if (!gattForm.readUuid.trim()) ElMessage.warning('请填写读取 UUID（接收数据）')
+    return
+  }
   void execute(() =>
     agentApi.readCharacteristic({
-      deviceId: command.deviceId,
+      deviceId: activeDeviceId.value,
       serviceId: gattForm.serviceId,
-      characteristicUuid: gattForm.characteristicUuid,
+      characteristicUuid: gattForm.readUuid,
       timeoutMs: gattForm.timeoutMs,
     }),
   )
 }
 
 function handleWrite(): void {
-  if (!validateGatt()) return
+  if (!validateGatt() || !gattForm.writeUuid.trim()) {
+    if (!gattForm.writeUuid.trim()) ElMessage.warning('请填写写入 UUID（发送数据）')
+    return
+  }
   const data = hexToBytes(gattForm.writeHex)
   if (data.length === 0) {
     ElMessage.warning('请输入合法且非空的 HEX 数据')
@@ -363,9 +571,9 @@ function handleWrite(): void {
   }
   void execute(() =>
     agentApi.writeCharacteristic({
-      deviceId: command.deviceId,
+      deviceId: activeDeviceId.value,
       serviceId: gattForm.serviceId,
-      characteristicId: gattForm.characteristicUuid,
+      characteristicId: gattForm.writeUuid,
       data,
       withResponse: gattForm.withResponse,
       timeoutMs: gattForm.timeoutMs,
@@ -374,23 +582,29 @@ function handleWrite(): void {
 }
 
 function handleNotify(enable: boolean): void {
-  if (!validateGatt()) return
+  if (!validateGatt() || !gattForm.readUuid.trim()) {
+    if (!gattForm.readUuid.trim()) ElMessage.warning('请填写读取 UUID（用于订阅通知）')
+    return
+  }
   const payload = {
-    deviceId: command.deviceId,
+    deviceId: activeDeviceId.value,
     serviceUuid: gattForm.serviceId,
-    characteristicUuid: gattForm.characteristicUuid,
+    characteristicUuid: gattForm.readUuid,
   }
   void execute(() =>
     enable ? agentApi.enableNotification(payload) : agentApi.disableNotification(payload),
   )
 }
 
+// ==================================================================
+// WebSocket 消息通道
+// ==================================================================
+
 function handleConnectWs(): void {
   connect([appConfig.wsTopic, '/receive/events'])
 }
 
 function handleSendWs(): void {
-  // send 会自动补上 /send 前缀，因此这里只传 /messages
   if (!send('/messages', messageText.value)) {
     ElMessage.warning('WebSocket 尚未连接')
   }
@@ -398,14 +612,13 @@ function handleSendWs(): void {
 
 onMounted(async () => {
   await loadAll()
-  // 订阅 /receive/events 实时展示命令与蓝牙事件（幂等）
   ensureEventSubscription()
 
-  // 从“蓝牙设备”页跳转过来时带 deviceId，自动回填目标设备
+  // 从“蓝牙设备”页跳转过来时带 deviceId，自动加入连接目标
   const rawId = route.query.deviceId
   const routeDeviceId = Array.isArray(rawId) ? rawId[0] : rawId
   if (routeDeviceId) {
-    command.deviceId = String(routeDeviceId)
+    addTarget(String(routeDeviceId))
   }
 })
 </script>
