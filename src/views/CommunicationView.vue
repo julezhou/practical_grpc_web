@@ -5,7 +5,7 @@
       description="向 Java 网关提交蓝牙命令（经 MQTT 下发 Python Agent），支持多设备同时连接，并实时查看执行事件。"
     >
       <template #actions>
-        <el-tag type="success" effect="plain" size="small">命令链路已打通</el-tag>
+        <el-tag type="success" effect="plain" size="small">连接状态由 Agent 实时事件驱动</el-tag>
       </template>
     </PageHeader>
 
@@ -63,17 +63,18 @@
             >
               断开全部
             </el-button>
+            <el-button :loading="agentState.loading" @click="handleSyncStatus">同步快照</el-button>
           </div>
 
           <el-alert
             type="info"
             show-icon
             :closable="false"
-            title="可添加多台蓝牙设备并同时连接；GATT 读写请切换到「特征值」页签，针对选中的某一台操作。"
+            title="连接状态不是本地推测：下发命令后仅显示「连接中 / 断开中」，直到收到 Agent 的 device_connected / device_disconnected 事件或 command_result 回执才更新，并用 Agent 已连接设备快照对账。支持多设备同时连接；GATT 读写请切换到「特征值」页签。"
             class="mt-md"
           />
 
-          <el-table :data="connectionTargets" size="small" empty-text="尚未添加连接目标" class="mt-md">
+          <el-table :data="connectionRows" size="small" empty-text="尚未添加连接目标" class="mt-md">
             <el-table-column label="选中" width="60">
               <template #default="{ row }">
                 <el-radio v-model="activeDeviceId" :value="row.deviceId">
@@ -81,17 +82,24 @@
                 </el-radio>
               </template>
             </el-table-column>
-            <el-table-column label="蓝牙设备（MAC/标识）" min-width="200">
+            <el-table-column label="蓝牙设备（MAC）" min-width="180">
               <template #default="{ row }">
                 <span class="mono">{{ row.deviceId }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="连接状态" width="130">
+            <el-table-column label="连接状态" width="120">
               <template #default="{ row }">
-                <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+                <el-tag :type="statusTagType(row.status)" size="small">
+                  {{ statusLabel(row.status) }}
+                </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="备注" min-width="160">
+            <el-table-column label="状态来源" min-width="190">
+              <template #default="{ row }">
+                <span class="page-desc">{{ row.source || '—' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="备注" min-width="180">
               <template #default="{ row }">{{ row.error || '—' }}</template>
             </el-table-column>
             <el-table-column label="操作" width="200" fixed="right">
@@ -99,12 +107,21 @@
                 <el-button
                   link
                   type="primary"
-                  :disabled="row.status === 'connected'"
+                  :disabled="row.status === 'connected' || row.status === 'connecting'"
                   @click="handleConnectOne(row.deviceId)"
                 >
                   连接
                 </el-button>
-                <el-button link type="warning" @click="handleDisconnectOne(row.deviceId)">
+                <el-button
+                  link
+                  type="warning"
+                  :disabled="
+                    row.status === 'idle' ||
+                    row.status === 'failed' ||
+                    row.status === 'disconnecting'
+                  "
+                  @click="handleDisconnectOne(row.deviceId)"
+                >
                   断开
                 </el-button>
                 <el-button link type="danger" @click="removeTarget(row.deviceId)">移除</el-button>
@@ -217,8 +234,8 @@
         <!-- 原生 WebSocket 消息通道 -->
         <el-tab-pane label="消息通道">
           <p class="page-desc">
-            后端端点 /ws（原生 WebSocket JSON 帧，不使用 STOMP）：发送 type=message 的 JSON 帧可测试回声，
-            蓝牙实时事件通过 channel=events 自动分发到各页面。
+            后端端点 /ws（原生 WebSocket JSON 帧，不使用 STOMP）：发送 type=message 的 JSON
+            帧可测试回声， 蓝牙实时事件通过 channel=events 自动分发到各页面。
           </p>
           <div class="toolbar mt-md">
             <span class="status-dot" :class="statusClass" />
@@ -239,7 +256,9 @@
               class="log-line"
               :class="`is-${message.direction}`"
             >
-              [{{ message.time }}] {{ message.direction.toUpperCase() }} {{ message.channel }}/{{ message.type }}
+              [{{ message.time }}] {{ message.direction.toUpperCase() }} {{ message.channel }}/{{
+                message.type
+              }}
               {{ message.body }}
             </div>
             <div v-if="recentMessages.length === 0" class="empty-hint">暂无消息</div>
@@ -259,30 +278,55 @@ import PageHeader from '@/components/PageHeader.vue'
 import { ApiError, agentApi } from '@/api'
 import { extractUuidByType } from '@/constants/dictionaries'
 import { useAgentStore } from '@/composables/useAgentStore'
+import type { ConnectionStatus } from '@/composables/useAgentStore'
 import { useDeviceStore } from '@/composables/useDeviceStore'
 import { useWebSocket } from '@/composables/useWebSocket'
 import { hexToBytes } from '@/utils/hex'
+import { normalizeDeviceKey, normalizeMac } from '@/utils/mac'
 
 const route = useRoute()
 const { state: deviceState, loadAll, loadDetail } = useDeviceStore()
 const { state: wsState, connect, disconnect, send } = useWebSocket()
-const { ensureEventSubscription } = useAgentStore()
+const {
+  state: agentState,
+  loadAgents,
+  ensureEventSubscription,
+  getConnection,
+  markConnectionCommandSent,
+  markConnectionCommandRejected,
+} = useAgentStore()
 
 const submitting = ref(false)
 const messageText = ref('')
 
-/** 连接目标列表：支持多台蓝牙设备同时连接 */
-type TargetStatus = 'idle' | 'connecting' | 'connected' | 'failed'
-interface ConnectionTarget {
-  deviceId: string
-  status: TargetStatus
-  error: string
-}
-const connectionTargets = ref<ConnectionTarget[]>([])
+/**
+ * 连接目标列表（归一化 MAC 字符串数组）：只表示用户关注哪些设备，
+ * 不保存任何连接状态；状态一律从全局 useAgentStore 实时读取。
+ */
+const connectionTargets = ref<string[]>([])
 const pendingDeviceId = ref<string | null>(null)
 const manualDeviceId = ref('')
 /** 当前选中（用于 GATT 操作）的目标 deviceId */
 const activeDeviceId = ref('')
+
+/** 连接管理表格行：把本地目标与 Agent 实时连接状态表合并 */
+interface ConnectionRow {
+  deviceId: string
+  status: ConnectionStatus
+  error: string
+  source: string
+}
+const connectionRows = computed<ConnectionRow[]>(() =>
+  connectionTargets.value.map((deviceId) => {
+    const conn = getConnection(deviceId)
+    return {
+      deviceId,
+      status: conn.status,
+      error: conn.error,
+      source: conn.source,
+    }
+  }),
+)
 
 const scanForm = reactive({
   durationSeconds: 5,
@@ -324,37 +368,40 @@ const statusClass = computed(() => ({
 // 连接目标管理（多设备）
 // ==================================================================
 
-function statusLabel(status: TargetStatus): string {
-  const labels: Record<TargetStatus, string> = {
+function statusLabel(status: ConnectionStatus): string {
+  const labels: Record<ConnectionStatus, string> = {
     idle: '未连接',
     connecting: '连接中',
     connected: '已连接',
+    disconnecting: '断开中',
     failed: '失败',
   }
   return labels[status]
 }
-function statusTagType(status: TargetStatus): 'info' | 'primary' | 'success' | 'danger' {
-  const types: Record<TargetStatus, 'info' | 'primary' | 'success' | 'danger'> = {
+function statusTagType(status: ConnectionStatus): 'info' | 'primary' | 'success' | 'danger' {
+  const types: Record<ConnectionStatus, 'info' | 'primary' | 'success' | 'danger'> = {
     idle: 'info',
     connecting: 'primary',
     connected: 'success',
+    disconnecting: 'primary',
     failed: 'danger',
   }
   return types[status]
 }
 
-function addTarget(deviceId: string): void {
-  const trimmed = deviceId.trim()
-  if (!trimmed) {
-    ElMessage.warning('请输入蓝牙设备 MAC 或标识')
+/** 添加连接目标；只接受标准 BLE MAC，保证能与 Agent 事件精确匹配 */
+function addTarget(deviceId: string, silent = false): void {
+  const mac = normalizeMac(deviceId)
+  if (!mac) {
+    if (!silent) ElMessage.warning('请输入合法的 BLE MAC 地址（如 AA:BB:CC:DD:EE:FF）')
     return
   }
-  if (connectionTargets.value.some((item) => item.deviceId === trimmed)) {
-    ElMessage.info('该目标已在列表中')
+  if (connectionTargets.value.includes(mac)) {
+    if (!silent) ElMessage.info('该目标已在列表中')
     return
   }
-  connectionTargets.value.push({ deviceId: trimmed, status: 'idle', error: '' })
-  if (!activeDeviceId.value) activeDeviceId.value = trimmed
+  connectionTargets.value.push(mac)
+  if (!activeDeviceId.value) activeDeviceId.value = mac
 }
 
 /** 从预设设备地址簿添加：用其 MAC 作为目标标识，并带入 service/read/write UUID */
@@ -367,11 +414,11 @@ async function handleAddFromPreset(id: string | null): Promise<void> {
 
   // 预设设备的主键是数据库雪花 ID，不能当作 BLE MAC 下发给 Agent；
   // 只有已回填 MAC 的预设设备才能加入连接目标列表
-  if (!device.deviceMac?.trim()) {
-    ElMessage.warning('该预设设备尚未绑定 MAC 地址，请先在设备管理中连接蓝牙设备回填 MAC')
+  if (!normalizeMac(device.deviceMac)) {
+    ElMessage.warning('该预设设备尚未绑定有效 MAC 地址，请先在设备管理中连接蓝牙设备回填 MAC')
     return
   }
-  addTarget(device.deviceMac.trim())
+  addTarget(device.deviceMac!)
 
   // 拉取详情，带入 service / read / write UUID 到 GATT 表单
   const detail = await loadDetail(id)
@@ -390,25 +437,23 @@ function handleAddManual(): void {
 }
 
 function removeTarget(deviceId: string): void {
-  connectionTargets.value = connectionTargets.value.filter((item) => item.deviceId !== deviceId)
+  connectionTargets.value = connectionTargets.value.filter((item) => item !== deviceId)
   if (activeDeviceId.value === deviceId) {
-    activeDeviceId.value = connectionTargets.value[0]?.deviceId ?? ''
+    activeDeviceId.value = connectionTargets.value[0] ?? ''
   }
 }
 
-function setStatus(deviceId: string, status: TargetStatus, error = ''): void {
-  const target = connectionTargets.value.find((item) => item.deviceId === deviceId)
-  if (target) {
-    target.status = status
-    target.error = error
-  }
+/** 手动重新拉取 Agent 已连接设备快照，对账连接状态 */
+async function handleSyncStatus(): Promise<void> {
+  await loadAgents()
+  ElMessage.success('已按 Agent 实时快照同步连接状态')
 }
 
 // ==================================================================
 // 命令执行（多设备 / 单设备）
 // ==================================================================
 
-/** 统一命令执行包装：成功提示携带 commandId */
+/** 统一命令执行包装：成功提示携带 commandId（用于扫描与 GATT 命令） */
 async function execute(action: () => Promise<{ commandId: string }>): Promise<boolean> {
   submitting.value = true
   try {
@@ -423,39 +468,61 @@ async function execute(action: () => Promise<{ commandId: string }>): Promise<bo
   }
 }
 
+/**
+ * 下发连接 / 断开命令，并登记到全局连接状态机。
+ *
+ * 关键点：HTTP 返回 commandId 只代表命令已提交，绝不代表蓝牙连接成功；
+ * 这里仅把状态置为「连接中 / 断开中」，后续由 Agent 实时事件驱动更新。
+ */
+async function submitConnectionCommand(
+  deviceId: string,
+  action: 'connect_device' | 'disconnect_device',
+): Promise<boolean> {
+  const startedAt = Date.now()
+  const key = normalizeDeviceKey(deviceId)
+  try {
+    const { commandId } =
+      action === 'connect_device'
+        ? await agentApi.connectDevice({ deviceId: key })
+        : await agentApi.disconnectDevice(key)
+    markConnectionCommandSent(commandId, key, action, startedAt)
+    ElMessage.info(`命令已下发，等待 Agent 实时回执（command_id=${commandId}）`)
+    return true
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : '命令提交失败'
+    markConnectionCommandRejected(key, message)
+    ElMessage.error(message)
+    return false
+  }
+}
+
 async function handleConnectOne(deviceId: string): Promise<void> {
-  setStatus(deviceId, 'connecting')
-  const ok = await execute(() => agentApi.connectDevice({ deviceId }))
-  setStatus(deviceId, ok ? 'connected' : 'failed', ok ? '' : '连接命令下发失败')
+  submitting.value = true
+  try {
+    await submitConnectionCommand(deviceId, 'connect_device')
+  } finally {
+    submitting.value = false
+  }
 }
 
 async function handleDisconnectOne(deviceId: string): Promise<void> {
-  await execute(() => agentApi.disconnectDevice(deviceId))
-  setStatus(deviceId, 'idle')
+  submitting.value = true
+  try {
+    await submitConnectionCommand(deviceId, 'disconnect_device')
+  } finally {
+    submitting.value = false
+  }
 }
 
-/** 批量连接全部目标（多设备并发） */
+/** 批量连接全部目标（多设备并发，状态各自按 Agent 回执独立更新） */
 async function handleConnectAll(): Promise<void> {
-  const targets = connectionTargets.value
+  const targets = connectionTargets.value.slice()
   if (targets.length === 0) return
   submitting.value = true
   try {
     await Promise.all(
-      targets.map(async (target) => {
-        setStatus(target.deviceId, 'connecting')
-        try {
-          await agentApi.connectDevice({ deviceId: target.deviceId })
-          setStatus(target.deviceId, 'connected')
-        } catch (error) {
-          setStatus(
-            target.deviceId,
-            'failed',
-            error instanceof ApiError ? error.message : '连接失败',
-          )
-        }
-      }),
+      targets.map((deviceId) => submitConnectionCommand(deviceId, 'connect_device')),
     )
-    ElMessage.success('批量连接命令已全部下发')
   } finally {
     submitting.value = false
   }
@@ -463,21 +530,13 @@ async function handleConnectAll(): Promise<void> {
 
 /** 批量断开全部目标 */
 async function handleDisconnectAll(): Promise<void> {
-  const targets = connectionTargets.value
+  const targets = connectionTargets.value.slice()
   if (targets.length === 0) return
   submitting.value = true
   try {
     await Promise.all(
-      targets.map(async (target) => {
-        try {
-          await agentApi.disconnectDevice(target.deviceId)
-          setStatus(target.deviceId, 'idle')
-        } catch {
-          // 断开失败不影响其它设备
-        }
-      }),
+      targets.map((deviceId) => submitConnectionCommand(deviceId, 'disconnect_device')),
     )
-    ElMessage.success('批量断开命令已全部下发')
   } finally {
     submitting.value = false
   }
@@ -624,8 +683,17 @@ function handleSendWs(): void {
 }
 
 onMounted(async () => {
-  await loadAll()
+  // 先建立实时事件监听，避免加载快照期间漏掉 device_connected / device_disconnected
   ensureEventSubscription()
+  await Promise.all([loadAll(), loadAgents()])
+
+  // 把 Agent 当前真实已连接的设备自动加入连接管理列表（如 Agent 上线自动连接的设备）
+  for (const agent of agentState.agents) {
+    if (!agent.online) continue
+    for (const device of agent.connectedDevices ?? []) {
+      addTarget(String(device.deviceId ?? device.address ?? ''), true)
+    }
+  }
 
   // 从“蓝牙设备”页跳转过来时带 deviceId，自动加入连接目标
   const rawId = route.query.deviceId

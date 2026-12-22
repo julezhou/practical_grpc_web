@@ -41,7 +41,8 @@
         </el-tag>
       </div>
       <p class="page-desc mt-sm">
-        扫描命令下发后，Agent 会持续扫描并实时上报发现的设备；设备按信号强度降序排列，
+        每次「开始扫描」都会重置上次扫描的结果，只展示本轮发现的设备；
+        已连接的设备会保持连接并实时保留在列表中。设备按信号强度降序排列，
         信号值越接近 0 表示越强。MAC 为蓝牙设备物理地址，设备 ID 为 Agent 内部定位标识，二者严格区分。
       </p>
     </section>
@@ -140,8 +141,14 @@ import { useAgentStore } from '@/composables/useAgentStore'
 import { formatDateTime, formatText } from '@/utils/format'
 
 const router = useRouter()
-const { state: agentState, duplicates, sortedPeripherals, loadAgents, ensureEventSubscription } =
-  useAgentStore()
+const {
+  state: agentState,
+  duplicates,
+  sortedPeripherals,
+  loadAgents,
+  ensureEventSubscription,
+  resetScanPeripherals,
+} = useAgentStore()
 
 /** 重复分组中用户手动选择的设备（缺省默认第一台） */
 const preferredByGroup = reactive<Record<string, string>>({})
@@ -159,6 +166,9 @@ async function refresh(): Promise<void> {
 /** 开始扫描：使用全量扫描（不设服务过滤），时长来自页面输入 */
 async function handleStartScan(): Promise<void> {
   scanning.value = true
+  // 立即重置上次扫描的未连接设备，保留已连接设备；scan_started 到达时还会再同步一次
+  ensureEventSubscription()
+  resetScanPeripherals()
   try {
     const result = await agentApi.startScan({
       state: 'scanning',
