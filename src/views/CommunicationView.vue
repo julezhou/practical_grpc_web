@@ -13,7 +13,7 @@
       type="info"
       show-icon
       :closable="false"
-      title="命令经 AgentCommandService 转换为 protobuf 下发 MQTT，返回 commandId（扫描另含 scanId）；执行进度与结果经 /receive/events 实时回推。"
+      title="命令经 AgentCommandService 转换为 protobuf 下发 MQTT，返回 commandId（扫描另含 scanId）；执行进度与结果经原生 WebSocket events 通道实时回推。"
       class="mt-md"
     />
 
@@ -214,16 +214,16 @@
           </div>
         </el-tab-pane>
 
-        <!-- STOMP 消息通道 -->
+        <!-- 原生 WebSocket 消息通道 -->
         <el-tab-pane label="消息通道">
           <p class="page-desc">
-            后端端点 /ws；发送 /send/messages，订阅 /receive/messages（回声）。
-            蓝牙设备事件由后端推送到 /receive/events，本页已自动订阅。
+            后端端点 /ws（原生 WebSocket JSON 帧，不使用 STOMP）：发送 type=message 的 JSON 帧可测试回声，
+            蓝牙实时事件通过 channel=events 自动分发到各页面。
           </p>
           <div class="toolbar mt-md">
             <span class="status-dot" :class="statusClass" />
             <span class="page-desc">{{ statusText }}</span>
-            <el-button v-if="stompState.status !== 'connected'" @click="handleConnectWs">
+            <el-button v-if="wsState.status !== 'connected'" @click="handleConnectWs">
               连接
             </el-button>
             <el-button v-else @click="disconnect">断开</el-button>
@@ -239,7 +239,7 @@
               class="log-line"
               :class="`is-${message.direction}`"
             >
-              [{{ message.time }}] {{ message.direction.toUpperCase() }} {{ message.destination }}
+              [{{ message.time }}] {{ message.direction.toUpperCase() }} {{ message.channel }}/{{ message.type }}
               {{ message.body }}
             </div>
             <div v-if="recentMessages.length === 0" class="empty-hint">暂无消息</div>
@@ -257,16 +257,15 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { ApiError, agentApi } from '@/api'
-import appConfig from '@/config'
 import { extractUuidByType } from '@/constants/dictionaries'
 import { useAgentStore } from '@/composables/useAgentStore'
 import { useDeviceStore } from '@/composables/useDeviceStore'
-import { useStomp } from '@/composables/useStomp'
+import { useWebSocket } from '@/composables/useWebSocket'
 import { hexToBytes } from '@/utils/hex'
 
 const route = useRoute()
 const { state: deviceState, loadAll, loadDetail } = useDeviceStore()
-const { state: stompState, connect, disconnect, send } = useStomp()
+const { state: wsState, connect, disconnect, send } = useWebSocket()
 const { ensureEventSubscription } = useAgentStore()
 
 const submitting = ref(false)
@@ -306,19 +305,19 @@ const gattForm = reactive({
   writeHex: '',
 })
 
-const recentMessages = computed(() => stompState.messages.slice(0, 6))
+const recentMessages = computed(() => wsState.messages.slice(0, 6))
 const statusText = computed(() => {
   const map = {
     idle: '未连接',
     connecting: '连接中',
     connected: '已连接',
-    error: stompState.error || '连接异常',
+    error: wsState.error || '连接异常',
   } as const
-  return map[stompState.status]
+  return map[wsState.status]
 })
 const statusClass = computed(() => ({
-  'is-connected': stompState.status === 'connected',
-  'is-error': stompState.status === 'error',
+  'is-connected': wsState.status === 'connected',
+  'is-error': wsState.status === 'error',
 }))
 
 // ==================================================================
@@ -609,11 +608,11 @@ function handleNotify(enable: boolean): void {
 // ==================================================================
 
 function handleConnectWs(): void {
-  connect([appConfig.wsTopic, '/receive/events'])
+  connect()
 }
 
 function handleSendWs(): void {
-  if (!send('/messages', messageText.value)) {
+  if (!send('message', messageText.value)) {
     ElMessage.warning('WebSocket 尚未连接')
   }
 }

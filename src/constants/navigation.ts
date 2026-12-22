@@ -68,7 +68,7 @@ export const EXTENSION_NAV: NavItem[] = [
     path: '/extensions/event-log',
     title: '事件日志',
     icon: 'DataLine',
-    description: '订阅 STOMP 消息并查看实时收发记录',
+    description: '查看原生 WebSocket JSON 帧实时收发记录',
   },
   {
     key: 'hex-tool',

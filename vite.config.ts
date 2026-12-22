@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path: string) => path.replace(/^\/api/, ''),
         },
-        // /ws -> ws://127.0.0.1:8000/ws（STOMP over WebSocket）
+        // /ws -> ws://127.0.0.1:8000/ws（原生 WebSocket JSON 帧，不使用 STOMP）
         '/ws': {
           target: proxyTarget,
           changeOrigin: true,

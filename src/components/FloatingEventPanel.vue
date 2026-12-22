@@ -3,7 +3,7 @@
     全局悬浮实时事件面板：
     - 固定在视口右下角，不随页面滚动，任何页面都能看到最新事件；
     - 支持折叠 / 展开、拖动位置、调节背景透明度；
-    - 事件数据来自 useAgentStore 共享状态（/receive/events 推送）。
+    - 事件数据来自 useAgentStore 共享状态（原生 WebSocket events 通道推送）。
   -->
   <div
     v-if="visible"

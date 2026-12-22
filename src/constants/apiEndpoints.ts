@@ -22,7 +22,7 @@ export interface EndpointDoc {
  * 通信链路已完整打通：
  * - Agent 命令经 protobuf 下发 MQTT（AgentCommandService → AgentMqttGateway）；
  * - Python Agent 执行后上行 CommandAck / CommandResult / ScanEvent / DeviceEvent；
- * - Java AgentMessageService 分发、AgentEventPublisher 推送到 /receive/events。
+ * - Java AgentMessageService 分发、AgentEventPublisher 经原生 WebSocket events 通道推送。
  *
  * 名词约定：
  * - BleDeviceController / BleDeviceUuidController 操作的是“预设设备”（台账配置）；
@@ -159,22 +159,22 @@ export const ENDPOINT_DOCS: EndpointDoc[] = [
     note: '命令跟踪器记录 commandId 对应的 ACK / 结果，可据此查询执行进度',
   },
   {
-    name: 'STOMP 消息回声',
+    name: 'WebSocket 文本回声',
     controller: 'WebSocketController',
     method: 'WS',
     path: '/ws',
-    params: 'SEND /send/messages；SUBSCRIBE /receive/messages',
-    result: '字符串：服务器已收到: xxx',
-    note: '已实现回声；蓝牙设备事件由 AgentEventPublisher 推送 /receive/events',
+    params: '上行 JSON 帧 {"type":"message","data":"xxx"}',
+    result: '下行 JSON 帧 {"channel":"echo","type":"echo","data":"服务器已收到: xxx"}',
+    note: '原生 WebSocket JSON 帧，不使用 STOMP；另有 ping -> pong 心跳帧',
   },
   {
-    name: 'STOMP 事件推送',
+    name: 'WebSocket 蓝牙实时事件推送',
     controller: 'AgentEventPublisher',
     method: 'WS',
-    path: '/receive/events',
-    params: 'SUBSCRIBE /receive/events',
+    path: '/ws',
+    params: '连接后自动广播，无需 SUBSCRIBE',
     result:
-      'JSON 事件：device_discovered / device_connected / scan_* / command_ack / command_result 等',
-    note: '已实现：Agent 上行消息（命令回执、扫描/设备事件）实时转发到 Web 端',
+      '下行 JSON 帧 channel=events，type 为 device_discovered / device_connected / device_notification / scan_* / command_ack / command_result 等',
+    note: '已实现：Agent 上行消息（命令回执、扫描/设备/通知事件）实时转发到 Web 端',
   },
 ]

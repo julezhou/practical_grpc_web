@@ -1,8 +1,8 @@
 <template>
   <div>
-    <PageHeader title="事件日志" description="订阅 STOMP 主题，记录 WebSocket 收发消息。">
+    <PageHeader title="事件日志" description="记录原生 WebSocket /ws 的 JSON 帧收发，不使用 STOMP 协议。">
       <template #actions>
-        <el-tag :type="stompState.status === 'connected' ? 'success' : 'info'" size="small">
+        <el-tag :type="wsState.status === 'connected' ? 'success' : 'info'" size="small">
           {{ statusText }}
         </el-tag>
       </template>
@@ -12,55 +12,55 @@
       type="info"
       show-icon
       :closable="false"
-      title="/receive/events 已由后端实时推送 Agent 上行事件（扫描/设备/命令回执）；/receive/messages 为文本回声。"
+      title="channel=events 实时推送 Agent 蓝牙事件（扫描/设备/通知/命令回执）；channel=echo 为文本回声；channel=system 为连接状态。"
       class="mt-md"
     />
 
     <section class="panel">
       <div class="toolbar">
-        <el-button v-if="stompState.status !== 'connected'" type="primary" @click="handleConnect">
+        <el-button v-if="wsState.status !== 'connected'" type="primary" @click="handleConnect">
           连接 WebSocket
         </el-button>
         <el-button v-else @click="disconnect">断开连接</el-button>
         <el-input
-          v-model="customTopic"
-          placeholder="附加订阅主题，例如 /receive/events"
+          v-model="customChannel"
+          placeholder="附加监听通道，例如 events"
           style="width: 280px"
         />
-        <el-button @click="handleSubscribe">订阅主题</el-button>
+        <el-button @click="handleListen">登记监听</el-button>
         <el-button @click="clearMessages">清空日志</el-button>
       </div>
 
-      <div v-if="subscribedTopics.length > 0" class="toolbar">
-        <span class="page-desc">已附加订阅：</span>
-        <el-tag v-for="topic in subscribedTopics" :key="topic" size="small" effect="plain">
-          {{ topic }}
+      <div v-if="extraChannels.length > 0" class="toolbar">
+        <span class="page-desc">已附加监听：</span>
+        <el-tag v-for="channel in extraChannels" :key="channel" size="small" effect="plain">
+          {{ channel }}
         </el-tag>
       </div>
 
       <div class="log-console">
         <div
-          v-for="message in stompState.messages"
+          v-for="message in wsState.messages"
           :key="message.id"
           class="log-line"
           :class="`is-${message.direction}`"
         >
           [{{ message.time }}] {{ message.direction.toUpperCase() }}
-          {{ message.destination || 'SYSTEM' }} {{ message.body }}
+          {{ message.channel }}/{{ message.type }} {{ message.body }}
         </div>
-        <div v-if="stompState.messages.length === 0" class="empty-hint">
+        <div v-if="wsState.messages.length === 0" class="empty-hint">
           暂无消息，请先连接并发送
         </div>
       </div>
 
       <div class="toolbar mt-md">
-        <el-input v-model="messageText" placeholder="发送到 /send/messages" style="width: 360px" />
+        <el-input v-model="messageText" placeholder="发送 type=message 的 JSON 帧" style="width: 360px" />
         <el-button type="primary" @click="handleSend">发送</el-button>
       </div>
 
       <el-alert
-        v-if="stompState.error"
-        :title="stompState.error"
+        v-if="wsState.error"
+        :title="wsState.error"
         type="error"
         show-icon
         class="mt-md"
@@ -73,14 +73,15 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
-import appConfig from '@/config'
-import { useStomp } from '@/composables/useStomp'
+import { useAgentStore } from '@/composables/useAgentStore'
+import { useWebSocket } from '@/composables/useWebSocket'
 
-const { state: stompState, connect, disconnect, subscribe, send, clearMessages } = useStomp()
+const { state: wsState, connect, disconnect, subscribe, send, clearMessages } = useWebSocket()
+const { ensureEventSubscription } = useAgentStore()
 
-const customTopic = ref('/receive/events')
+const customChannel = ref('events')
 const messageText = ref('')
-const subscribedTopics = ref<string[]>([])
+const extraChannels = ref<string[]>([])
 
 const statusText = computed(() => {
   const labels = {
@@ -89,36 +90,39 @@ const statusText = computed(() => {
     connected: '已连接',
     error: '连接异常',
   } as const
-  return labels[stompState.status]
+  return labels[wsState.status]
 })
 
 function handleConnect(): void {
-  connect([appConfig.wsTopic])
+  ensureEventSubscription()
+  connect()
 }
 
-/** 附加订阅：回调留空，因为消息记录由 useStomp 内部统一写入 */
-function handleSubscribe(): void {
-  const topic = customTopic.value.trim()
-  if (!topic) {
-    ElMessage.warning('请输入订阅主题')
+/**
+ * 原生 WebSocket 不需要 SUBSCRIBE 帧，这里仅在前端登记一个通道回调，
+ * 便于按自定义 channel 观察或扩展处理逻辑；日志本身由 useWebSocket 统一记录。
+ */
+function handleListen(): void {
+  const channel = customChannel.value.trim()
+  if (!channel) {
+    ElMessage.warning('请输入通道名')
     return
   }
-  subscribe(topic, () => {})
-  if (!subscribedTopics.value.includes(topic)) {
-    subscribedTopics.value.push(topic)
+  subscribe(channel, () => {})
+  if (!extraChannels.value.includes(channel)) {
+    extraChannels.value.push(channel)
   }
-  ElMessage.success(`已登记订阅：${topic}`)
+  ElMessage.success(`已登记本地监听：${channel}`)
 }
 
 function handleSend(): void {
-  if (!send('/messages', messageText.value)) {
+  if (!send('message', messageText.value)) {
     ElMessage.warning('WebSocket 尚未连接')
   }
 }
 
 onMounted(() => {
-  // '*' 是 useStomp 约定的“监听全部消息”主题
-  subscribe('*', () => {})
-  connect([appConfig.wsTopic])
+  ensureEventSubscription()
+  connect()
 })
 </script>

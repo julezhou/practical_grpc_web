@@ -29,7 +29,7 @@
       <p class="page-desc mt-lg">
         预设设备台账的查询/修改链路、Agent 命令下发链路、蓝牙设备事件回传链路均已打通：
         Web 提交命令 → Java 转换为 protobuf 经 MQTT 下发 → Python Agent 执行 →
-        上行 CommandAck / CommandResult / ScanEvent / DeviceEvent → Java 转发到 /receive/events。
+        上行 CommandAck / CommandResult / ScanEvent / DeviceEvent → Java 经原生 WebSocket（channel=events）推送。
       </p>
     </section>
 
@@ -72,9 +72,10 @@ Java  -> Agent  agent/{tenant_id}/{agent_id}/down
 Java 订阅：agent/+/+/up
 消息体：agent.proto 中的 AgentMessage（protobuf 二进制）
 
-STOMP：
+原生 WebSocket（不使用 STOMP）：
   连接端点  /ws
-  发送目标  /send/messages
-  订阅主题  /receive/messages（已实现回声）
-  事件主题  /receive/events（Agent 上行事件实时转发）`
+  上行帧    {"type":"message","data":"..."} 或 {"type":"ping"}
+  下行帧    {"channel":"events|echo|system","type":"...","data":{...}}
+  events     Agent 上行事件（扫描/设备/通知/命令回执/会话）
+  echo       文本回声；system 连接确认与心跳响应`
 </script>

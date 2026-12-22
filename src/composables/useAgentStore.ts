@@ -1,6 +1,7 @@
 import { computed, reactive } from 'vue'
 import { agentInfoApi } from '@/api'
-import { useStomp } from './useStomp'
+import appConfig from '@/config'
+import { useWebSocket } from './useWebSocket'
 import type { AgAgentVo, AgentEvent } from '@/types/agent'
 
 /**
@@ -8,7 +9,8 @@ import type { AgAgentVo, AgentEvent } from '@/types/agent'
  *
  * 数据来源分两路，互为补充：
  * 1. 拉取：/agent/info/selectList 返回 Agent 会话（含 connectedDevices / adapters 等快照）；
- * 2. 推送：/receive/events 实时推送 device_discovered / device_connected / scan_started 等事件。
+ * 2. 推送：原生 WebSocket /ws 的 events 通道实时推送
+ *    device_discovered / device_connected / scan_started 等事件。
  *
  * 本模块把二者收敛为统一的「蓝牙设备」视图与「事件流」，供蓝牙设备页与工作台共用。
  * 与 useDeviceStore（预设设备台账）严格区分：这里只关心 Agent 扫描发现的真实周边设备。
@@ -183,11 +185,11 @@ function summarize(type: string, data: Record<string, unknown>): string {
   }
 }
 
-/** 处理一条 /receive/events 事件，更新设备视图与事件流 */
-function handleEvent(frame: { body: string }): void {
+/** 处理一条 WebSocket events 通道的 JSON 事件，更新设备视图与事件流 */
+function handleEvent(body: string): void {
   let event: AgentEvent
   try {
-    event = JSON.parse(frame.body) as AgentEvent
+    event = JSON.parse(body) as AgentEvent
   } catch {
     return
   }
@@ -268,16 +270,16 @@ async function loadAgents(): Promise<void> {
   }
 }
 
-/** 订阅 /receive/events 实时事件（模块级注册一次，幂等） */
+/** 监听 WebSocket events 通道实时事件（模块级注册一次，幂等） */
 let subscribed = false
 function ensureEventSubscription(): void {
   if (subscribed) return
   subscribed = true
-  const { connect, subscribe } = useStomp()
-  subscribe('/receive/events', (frame) => {
-    handleEvent({ body: frame.body })
+  const { connect, subscribe } = useWebSocket()
+  subscribe(appConfig.wsEventChannel, (frame) => {
+    handleEvent(frame.body)
   })
-  connect(['/receive/events'])
+  connect()
 }
 
 /** 在线 Agent 数量 */

@@ -1,7 +1,6 @@
 import { reactive } from 'vue'
 import { agentApi } from '@/api'
-import appConfig from '@/config'
-import { useStomp } from './useStomp'
+import { useWebSocket } from './useWebSocket'
 
 /**
  * 蓝牙设备连接与 MAC 回填编排。
@@ -9,11 +8,9 @@ import { useStomp } from './useStomp'
  *
  * 数据流：
  * 1. 调用 AgentDeviceController.connectDevice 提交连接命令；
- * 2. 同时订阅 STOMP 事件，尝试从 DEVICE_CONNECTED 等事件中提取 MAC；
- * 3. 后端已实现事件转发，正常情况下能从 /receive/events 拿到真实连接结果；
+ * 2. 同时监听原生 WebSocket 的 JSON 帧，从 device_connected 等事件中提取 MAC；
+ * 3. 后端已通过 /ws 实时转发 Agent 事件，正常情况下能拿到真实连接结果；
  *    若事件尚未到达（超时），则退化为使用台账中已有 MAC 或 deviceId。
- *
- * 后端事件转发已打通，前端无需改调用方即可自动拿到真实连接结果。
  */
 
 interface ConnectionState {
@@ -33,7 +30,7 @@ const state = reactive<ConnectionState>({
   message: '',
 })
 
-const { connect, subscribe } = useStomp()
+const { connect, subscribe } = useWebSocket()
 
 /** 等待连接事件的回调集合；一次只处理一个连接请求，但保留数组便于扩展 */
 const macResolvers: Array<(mac: string) => void> = []
@@ -91,7 +88,7 @@ function searchMac(value: unknown, depth = 0): string | null {
   return null
 }
 
-/** 解析 STOMP 帧正文：可能是纯 MAC 字符串，也可能是 JSON 事件 */
+/** 解析 WebSocket 帧正文：可能是纯 MAC 字符串，也可能是 JSON 事件 */
 export function extractMacFromEvent(body: string): string | null {
   const direct = normalizeMac(body)
   if (direct) return direct
@@ -123,7 +120,7 @@ function waitForMac(timeoutMs: number): Promise<string | null> {
   })
 }
 
-// 模块级注册一次“监听全部消息”的回调，事件日志页也使用同一约定
+// 模块级注册一次“监听全部通道”的回调（'*' 为前端本地约定，不产生订阅帧）
 subscribe('*', (frame) => {
   const mac = extractMacFromEvent(frame.body)
   if (!mac) return
@@ -164,8 +161,8 @@ export async function connectAndFillMac(
   state.connectedMac = ''
   state.source = ''
 
-  // 主动订阅默认回声主题与事件主题，后端补齐转发后可直接生效
-  connect([appConfig.wsTopic, '/receive/events'])
+  // 确保原生 WebSocket 已连接；连接建立后服务端直接广播全部实时事件
+  connect()
 
   const waitResult = waitForMac(Math.min(timeoutMs, 8000))
   const targetDeviceId = deviceId.trim()

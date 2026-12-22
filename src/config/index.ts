@@ -21,12 +21,12 @@ export const appConfig = {
   apiBaseUrl: import.meta.env.VITE_API_BASE_URL || '/api',
   /** 请求超时时间，单位毫秒 */
   timeout: Number(import.meta.env.VITE_API_TIMEOUT) || 15000,
-  /** WebSocket 完整地址；为空时按当前 host 推导 */
+  /** 原生 WebSocket 完整地址；不使用 STOMP，连接后直接收发 JSON 文本帧 */
   wsUrl: import.meta.env.VITE_WS_URL || defaultWebSocketUrl(),
-  /** 默认 STOMP 订阅主题 */
-  wsTopic: import.meta.env.VITE_WS_TOPIC || '/receive/messages',
-  /** STOMP 发送主题前缀 */
-  wsSendPrefix: import.meta.env.VITE_WS_SEND_PREFIX || '/send',
+  /** WebSocket 下行帧通道（与 Java AgentEventPublisher.EVENT_CHANNEL 对齐） */
+  wsEventChannel: 'events',
+  wsEchoChannel: 'echo',
+  wsSystemChannel: 'system',
 } as const
 
 export default appConfig

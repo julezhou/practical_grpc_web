@@ -14,7 +14,7 @@
     <section class="panel">
       <h3 class="panel-title">配置文件说明</h3>
       <ul class="page-desc" style="line-height: 2">
-        <li>.env：所有模式共用的标题、超时与 STOMP 主题。</li>
+        <li>.env：所有模式共用的标题、超时与原生 WebSocket 说明。</li>
         <li>.env.development：开发代理目标、API 前缀与本地端口。</li>
         <li>.env.production：生产环境同源转发约定。</li>
       </ul>
@@ -32,8 +32,9 @@ const configItems = [
   { label: 'API 基地址', value: appConfig.apiBaseUrl },
   { label: '请求超时', value: `${appConfig.timeout} ms` },
   { label: 'WebSocket 地址', value: appConfig.wsUrl },
-  { label: '默认订阅主题', value: appConfig.wsTopic },
-  { label: '发送主题前缀', value: appConfig.wsSendPrefix },
+  { label: '事件通道', value: appConfig.wsEventChannel },
+  { label: '回声通道', value: appConfig.wsEchoChannel },
+  { label: '系统通道', value: appConfig.wsSystemChannel },
 ]
 
 const envSample = `# .env.development

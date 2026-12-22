@@ -200,7 +200,7 @@ function goConnect(deviceId: string): void {
 }
 
 onMounted(() => {
-  // 订阅 /receive/events 实时接收蓝牙设备事件（幂等）
+  // 监听原生 WebSocket events 通道实时接收蓝牙设备事件（幂等）
   ensureEventSubscription()
   void loadAgents()
 })

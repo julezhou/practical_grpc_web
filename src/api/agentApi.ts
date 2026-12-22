@@ -19,7 +19,7 @@ import type {
  * 与 BleDeviceController 管理的「预设设备」台账是两个不同概念。
  *
  * 链路已完整实现：后端把命令转换为 protobuf 经 MQTT 下发 Python Agent，
- * 返回 commandId（扫描另含 scanId），执行进度与结果经 /receive/events 实时回推。
+ * 返回 commandId（扫描另含 scanId），执行进度与结果经原生 WebSocket events 通道实时回推。
  */
 export const agentApi = {
   /**

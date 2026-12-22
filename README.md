@@ -57,5 +57,5 @@ src/
 - `isAutoConnect` 为可选筛选：不传时一次查全部，传 true/false 时按值过滤，不再发两次请求合并。
 - 连接蓝牙设备后按“连接事件 → deviceId → 台账 MAC”的优先级回填预设设备表单 MAC，保存后写入台账。
 - Agent 命令接口（操作蓝牙设备）在 Java 侧当前为桩实现，页面会明确提示。
-- STOMP 端点 `/ws` 目前只支持 `/receive/messages` 回声，蓝牙设备事件尚未转发。
+- Web 与 Java 之间蓝牙实时通信统一走原生 WebSocket `/ws`（JSON 文本帧，不使用 STOMP）：`channel=events` 推送 Agent 实时事件，`channel=echo` 为文本回声，`channel=system` 为连接与心跳状态。
 - 模块调用关系与每个功能的数据交互详见 [`docs/架构与数据交互.md`](docs/架构与数据交互.md)。

@@ -5,7 +5,7 @@
  *   Web → AgentCommandController → AgentCommandService（构建 protobuf 命令）
  *   → AgentMqttGateway 发布到 agent/{tenant}/{agent}/down
  *   → Python CommandDispatcher 执行 → CommandAck / CommandResult / ScanEvent / DeviceEvent
- *   → Java AgentMessageService 分发 → AgentEventPublisher 推送到 /receive/events
+ *   → Java AgentMessageService 分发 → AgentEventPublisher 经原生 WebSocket events 通道推送
  */
 
 /** /agent/command/startScan，对应 AgScanCommandBo */
@@ -123,12 +123,14 @@ export interface AgCommandRecordVo {
 }
 
 // ==================================================================
-// WebSocket 事件（/receive/events，由 AgentEventPublisher 推送）
+// WebSocket 事件（原生 /ws 的 events 通道，由 AgentEventPublisher 推送）
 // ==================================================================
 
 /** Java AgentEventPublisher 推送的事件统一信封 */
 export interface AgentEvent {
-  /** 事件类型：device_discovered / device_connected / scan_started / command_ack ... */
+  /** 帧通道：events */
+  channel?: string
+  /** 事件类型：device_discovered / device_connected / device_notification / scan_started / command_ack ... */
   type: string
   tenantId: string
   agentId: string
