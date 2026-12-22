@@ -81,7 +81,7 @@ function upsertPeripheral(data: Record<string, unknown>): void {
   const name = data.name != null ? String(data.name) : ''
   const rssi = data.rssi != null ? Number(data.rssi) : null
   const connected =
-    data.connected != null ? Boolean(data.connected) : existing?.connected ?? false
+    data.connected != null ? Boolean(data.connected) : (existing?.connected ?? false)
 
   // MAC 取扫描结果中的 address 字段，与 deviceId 严格区分
   const mac = String(data.address ?? data.mac ?? existing?.mac ?? '')
@@ -89,7 +89,7 @@ function upsertPeripheral(data: Record<string, unknown>): void {
   const rawServices = data.service_uuids ?? data.serviceUuids
   const serviceUuids: string[] = Array.isArray(rawServices)
     ? rawServices.map((item) => String(item)).filter(Boolean)
-    : existing?.serviceUuids ?? []
+    : (existing?.serviceUuids ?? [])
 
   const entry: BlePeripheral = {
     deviceId,
@@ -290,7 +290,9 @@ const connectedCount = computed(() => state.peripherals.filter((item) => item.co
 const duplicates = computed(() => detectDuplicates(state.peripherals))
 /** 蓝牙设备按信号强度降序排列（RSSI 越大越靠前，null 排最后），用于扫描页展示 */
 const sortedPeripherals = computed(() =>
-  [...state.peripherals].sort((a, b) => (b.rssi ?? Number.NEGATIVE_INFINITY) - (a.rssi ?? Number.NEGATIVE_INFINITY)),
+  [...state.peripherals].sort(
+    (a, b) => (b.rssi ?? Number.NEGATIVE_INFINITY) - (a.rssi ?? Number.NEGATIVE_INFINITY),
+  ),
 )
 
 export function useAgentStore() {

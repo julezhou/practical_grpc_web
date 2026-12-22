@@ -364,8 +364,14 @@ async function handleAddFromPreset(id: string | null): Promise<void> {
 
   const device = deviceState.allItems.find((item) => item.id === id)
   if (!device) return
-  const mac = device.deviceMac || device.id
-  addTarget(mac)
+
+  // 预设设备的主键是数据库雪花 ID，不能当作 BLE MAC 下发给 Agent；
+  // 只有已回填 MAC 的预设设备才能加入连接目标列表
+  if (!device.deviceMac?.trim()) {
+    ElMessage.warning('该预设设备尚未绑定 MAC 地址，请先在设备管理中连接蓝牙设备回填 MAC')
+    return
+  }
+  addTarget(device.deviceMac.trim())
 
   // 拉取详情，带入 service / read / write UUID 到 GATT 表单
   const detail = await loadDetail(id)
